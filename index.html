@@ -332,7 +332,6 @@
     border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; margin-right: 6px;
   }
   .hist-kind.calf { color: var(--accent); border-color: var(--accent); }
-  .hist-kind.mcgill { color: var(--green); border-color: var(--green); }
   .day-tags { padding: 0 0 18px; margin-top: -8px; flex-wrap: wrap; }
   .hist-daytags { display: flex; flex-wrap: wrap; gap: 4px; margin: -4px 0 10px; }
   .hist-daytags .pill { padding: 3px 10px; font-size: 11px; }
@@ -477,14 +476,6 @@
   .calf-notes-body .variant-pills { padding: 0; flex-wrap: wrap; }
   .calf-notes-body .input-lbl:not(:first-child) { margin-top: 6px; }
 
-  .mcgill-streak { font-family: var(--font-body); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--green); }
-  .mcgill-week .week-dot { font-family: var(--font-body); font-size: 12px; font-weight: 700; }
-  .mcgill-week .week-dot.trained { background: var(--green); border-color: var(--green); }
-  .mcgill-btn { padding: 14px; font-size: 20px; border-radius: 12px; }
-  .mcgill-btn.done { background: transparent; color: var(--green); border: 1.5px solid var(--green); }
-  .mcgill-btn.done:hover { background: transparent; }
-  .mcgill-note { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-  .mcgill-note[hidden] { display: none; }
 
   .calf-sheet { gap: 14px; max-height: 92vh; overflow-y: auto; }
   .seg.calf-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; }
@@ -687,14 +678,6 @@
         <textarea class="textarea-input" id="calfSoreness" placeholder="Any soreness this morning?" onchange="renderCalfNotes(); saveCalfEntry()"></textarea>
       </div>
     </details>
-
-    <div class="section-title today-calf-title"><span>MCGILL BIG 3</span><span class="mcgill-streak" id="mcgillStreak"></span></div>
-    <div class="week-strip calf-week mcgill-week" id="mcgillWeekStrip"></div>
-    <button class="card-log-btn mcgill-btn" id="mcgillBtn" onclick="toggleMcgill()"></button>
-    <div class="mcgill-note" id="mcgillNoteWrap" hidden>
-      <span class="input-lbl">Note (optional)</span>
-      <textarea class="textarea-input" id="mcgillNote" placeholder="e.g. back tight, side plank on knees" onchange="saveMcgillNote()"></textarea>
-    </div>
   </div>
 </div>
 
@@ -856,11 +839,12 @@ function calfDayType(dateStr) {
 const EXERCISES = [
   { key: 'chinup', label: 'Chin Ups',  color: '#5b8def', variants: ['Band-Assisted', 'Negative', 'Full', 'Weighted'] },
   { key: 'pushup', label: 'Push Ups',  color: '#e8a020', variants: ['Incline', 'Knee', 'Full', 'Decline', 'Weighted'] },
-  { key: 'deadbug', label: 'Deadbugs', color: '#3ab06a', variants: ['Bent-Knee', 'Straight-Leg', 'Iso Hold', 'Weighted'] },
+  // fixed: maintenance target that never moves (no ladder, bumps or seeding)
+  { key: 'deadbug', label: 'Deadbugs', color: '#3ab06a', fixed: { sets: 2, repsPerSet: 6 }, variants: ['Bent-Knee', 'Straight-Leg', 'Iso Hold', 'Weighted'] },
   // paused: hidden from Today, Progress and the rank; past logs still load, sync and show in History
   { key: 'burpee', label: 'Burpees',   color: '#d63a2f', paused: true, variants: ['Step', 'No Jump', 'No Pushup', 'Full'] },
   { key: 'splitsquat', label: 'Split Squats', color: '#9b6ef0', variants: ['Assisted', 'Bodyweight', 'Rear-Foot Elevated', 'Weighted'] },
-  { key: 'stepup', label: 'Step Ups',  color: '#2fb5b5', variants: ['Assisted', 'Milk Crate', 'Bench', 'Weighted'] },
+  { key: 'stepup', label: 'Step Ups',  color: '#2fb5b5', paused: true, variants: ['Assisted', 'Milk Crate', 'Bench', 'Weighted'] },
 ];
 // The exercises currently in the program (EXERCISES also keeps paused ones so their data is kept)
 const ACTIVE_EXERCISES = EXERCISES.filter(ex => !ex.paused);
@@ -891,12 +875,10 @@ let charts = {};
 let chartRange = '1m';
 let progressEx = 'chinup';
 const CALF_PROGRESS_PILL = { key: 'calf', label: 'Calf', color: '#5b8def' };
-let historyFilter = 'all'; // 'all' | 'workouts' | 'calf' | 'mcgill'
+let historyFilter = 'all'; // 'all' | 'workouts' | 'calf'
 let calfLogs = [];
 let targets = []; // { id, exercise, sets, reps, effectiveDate, timestamp }, newest first
 let checkins = []; // { id, habit, date, note, timestamp }, newest first; a row means done that day
-let mcgillDay = '';      // date shown on the McGill card
-let mcgillDaySetOn = ''; // real date when mcgillDay was chosen; a new day resets it to today
 let calfCharts = {};
 let calfDay = '';        // date shown on the Calf tab
 let calfDaySetOn = '';   // real date when calfDay was chosen; a new day resets the tab to today
@@ -1122,7 +1104,7 @@ function buildCalfFields(entry) {
 }
 
 // ─── CHECK-INS ────────────────────────────────────────────────────────────────
-// Done / not done habits (the McGill Big 3): one row per habit per day it was done
+// Done / not done habits (day tags): one row per habit per day it was done
 async function fetchAllCheckins(signal, since) {
   return (await fetchRecords('checkins', signal, since)).map(r => ({
     id: r.id,
@@ -1505,7 +1487,6 @@ function renderAll(background) {
   // A background refresh keeps unsaved notes unless the day has rolled over
   if (!background || calfDaySetOn !== localDateKey(new Date())) renderCalfForm();
   renderCalfWeek();
-  renderMcgill(!background);
   renderDayTags();
   renderHistory();
   if (document.getElementById('viewProgress').classList.contains('active')) renderProgress();
@@ -1571,8 +1552,10 @@ function storedTarget(key, date) {
   return t ? { sets: t.sets, repsPerSet: t.reps } : null;
 }
 
+const fixedTarget = key => EXERCISES.find(ex => ex.key === key)?.fixed || null;
+
 function getTarget(key) {
-  return storedTarget(key, localDateKey(new Date())) || lastSessionTarget(key);
+  return fixedTarget(key) || storedTarget(key, localDateKey(new Date())) || lastSessionTarget(key);
 }
 
 // Start of the current target: the earliest of the latest run of rows with the same value,
@@ -1632,6 +1615,7 @@ function saveTarget(key, t, effectiveDate) {
 async function bumpTarget(key, dir) {
   const cur = getTarget(key) || { sets: 1, repsPerSet: defaultReps(key) };
   const today = localDateKey(new Date());
+  if (fixedTarget(key)) return;
   const up = nextStep(cur, exerciseCap(key));
   if (dir > 0 && !up) return;
   if (todaySetsFor(key) >= cur.sets) {
@@ -1666,8 +1650,8 @@ function lastSessionTarget(key) {
 // Run only after a full fetch so targets made on other devices are already known.
 function seedMissingTargets() {
   const today = localDateKey(new Date());
-  ACTIVE_EXERCISES.forEach(({ key }) => {
-    if (storedTarget(key, today)) return;
+  ACTIVE_EXERCISES.forEach(({ key, fixed }) => {
+    if (fixed || storedTarget(key, today)) return;
     const t = lastSessionTarget(key);
     if (t) saveTarget(key, t, today);
   });
@@ -1714,8 +1698,8 @@ function renderCards() {
     const rest = restRemaining(ex.key);
     if (target) { totalTarget += target.sets; totalDone += Math.min(done, target.sets); }
     const status = target && done >= target.sets ? 'done' : (rest > 0 ? 'rest' : 'ready');
-    const pending = upcomingTarget(ex.key);
-    const streak = target && targetStreak(ex.key, target), cap = exerciseCap(ex.key);
+    const pending = ex.fixed ? null : upcomingTarget(ex.key);
+    const streak = !ex.fixed && target && targetStreak(ex.key, target), cap = exerciseCap(ex.key);
     const offer = bumpOffer(target, pending, streak, BUMP_NEED, cap);
     const maxed = maxedHint(target, pending, streak, BUMP_NEED, cap);
     return { ex, done, target, rest, status, pending, offer, maxed };
@@ -1952,7 +1936,11 @@ function renderLogSheet() {
   if (last) parts.push(`last ${last[key].reps} reps, ${timeSinceLastSet(key)}`);
   document.getElementById('sheetSub').textContent = parts.join(' · ');
 
-  renderTargetRow(document.getElementById('sheetTarget'), {
+  if (ex.fixed) {
+    const el = document.getElementById('sheetTarget');
+    el.classList.remove('bump');
+    el.innerHTML = `<span class="grow">Maintenance <b>${fmtTarget(target)}</b></span>`;
+  } else renderTargetRow(document.getElementById('sheetTarget'), {
     target, pending: upcomingTarget(key), isDone: target && done >= target.sets,
     streak: target && targetStreak(key, target), need: BUMP_NEED, cap: exerciseCap(key),
     bump: dir => `bumpTarget('${key}',${dir})`,
@@ -2148,14 +2136,14 @@ async function deleteEntry(key) {
 }
 
 // ─── HISTORY RENDER ───────────────────────────────────────────────────────────
-const HISTORY_FILTERS = [['all', 'All'], ['workouts', 'Workouts'], ['calf', 'Calf'], ['mcgill', 'McGill']];
+const HISTORY_FILTERS = [['all', 'All'], ['workouts', 'Workouts'], ['calf', 'Calf']];
 
 function setHistoryFilter(f) {
   historyFilter = f;
   renderHistory();
 }
 
-// Workouts, calf sessions and McGill days in one list, newest day first (in that order within a day)
+// Workouts and calf sessions in one list, newest day first (in that order within a day)
 function renderHistory() {
   document.getElementById('tagDayInput').max = localDateKey(new Date());
   document.getElementById('historyFilter').innerHTML = HISTORY_FILTERS.map(([key, label]) =>
@@ -2164,13 +2152,11 @@ function renderHistory() {
     all: `<button class="export-btn" onclick="exportCSV()">Workouts CSV</button><button class="export-btn" onclick="exportCalfCSV()">Calf CSV</button>`,
     workouts: `<button class="export-btn" onclick="exportCSV()">Export CSV</button>`,
     calf: `<button class="export-btn" onclick="exportCalfCSV()">Export CSV</button>`,
-    mcgill: `<button class="export-btn" onclick="exportMcgillCSV()">Export CSV</button>`,
   }[historyFilter];
 
   const items = [
     ...(['all', 'workouts'].includes(historyFilter) ? workoutHistoryItems().map(x => ({ ...x, order: 0 })) : []),
     ...(['all', 'calf'].includes(historyFilter) ? calfHistoryItems().map(x => ({ ...x, order: 1 })) : []),
-    ...(['all', 'mcgill'].includes(historyFilter) ? mcgillHistoryItems().map(x => ({ ...x, order: 2 })) : []),
   ];
   // Days tagged (office, gym, ...) with nothing else logged still show, so skipped days have a reason
   if (['all', 'workouts'].includes(historyFilter)) {
@@ -2188,7 +2174,7 @@ function renderHistory() {
     x.html = x.html.replace('<!--daytags-->', first ? histDayTags(x.date) : '');
   });
 
-  const empty = { all: 'NO LOGS YET', workouts: 'NO WORKOUTS YET', calf: 'NO CALF LOGS YET', mcgill: 'NO MCGILL DAYS YET' }[historyFilter];
+  const empty = { all: 'NO LOGS YET', workouts: 'NO WORKOUTS YET', calf: 'NO CALF LOGS YET'}[historyFilter];
   document.getElementById('historyList').innerHTML = items.length
     ? items.map(x => x.html).join('')
     : `<div class="empty"><strong>${empty}</strong>Log your first set on the Today tab.</div>`;
@@ -2197,7 +2183,7 @@ function renderHistory() {
 function histHead(date, kind) {
   return `<div class="hist-head">
       <span class="hist-date">${fmtDate(date)}</span>
-      <span class="hist-dow"><span class="hist-kind${kind === 'Calf' ? ' calf' : kind === 'McGill' ? ' mcgill' : ''}">${kind}</span>${fmtDow(date)}</span>
+      <span class="hist-dow"><span class="hist-kind${kind === 'Calf' ? ' calf' : ''}">${kind}</span>${fmtDow(date)}</span>
     </div><!--daytags-->`;
 }
 
@@ -3559,7 +3545,8 @@ function calfHistoryItems() {
 
 // ─── DAY TAGS ─────────────────────────────────────────────────────────────────
 // What kind of day it was (office, gym, skate, dig/MTB, rest), any combo. Stored as checkins rows,
-// one per tag per day, with habit 'day:<Tag>'; the id comes from tag and date like McGill.
+// one per tag per day, with habit 'day:<Tag>'; the id comes from tag and date, so
+// two devices tagging the same day write the same row.
 const DAY_TAG_PREFIX = 'day:';
 const DAY_TAGS = ['Office', 'Gym', 'Skate', 'Dig / MTB', 'Rest / WFH'];
 
@@ -3613,136 +3600,6 @@ async function toggleDayTag(tag, ds = localDateKey(new Date())) {
   renderHistory();
 }
 
-// ─── MCGILL BIG 3 ─────────────────────────────────────────────────────────────
-// Every day, just done or not (plus an optional note). The row id comes from the habit and
-// date, so two devices ticking off the same day write the same row rather than two.
-const MCGILL = 'mcgill';
-
-const mcgillCheckin = ds => checkins.find(c => c.habit === MCGILL && c.date === ds);
-const mcgillDates = () => new Set(checkins.filter(c => c.habit === MCGILL).map(c => c.date));
-
-// Days in a row up to today; today not done yet doesn't break it
-function mcgillStreak(done) {
-  let d = new Date();
-  if (!done.has(localDateKey(d))) d = addDays(d, -1);
-  let n = 0;
-  while (done.has(localDateKey(d))) { n++; d = addDays(d, -1); }
-  return n;
-}
-
-function setMcgillDay(ds) {
-  if (ds > localDateKey(new Date())) return;
-  mcgillDay = ds;
-  mcgillDaySetOn = localDateKey(new Date());
-  renderMcgill();
-}
-
-// resetNote: refill the note box from the saved note (false keeps what's being typed)
-function renderMcgill(resetNote = true) {
-  const todayKey = localDateKey(new Date());
-  if (mcgillDaySetOn !== todayKey) {
-    mcgillDay = mcgillDaySetOn = todayKey;
-    resetNote = true;
-  }
-  const done = mcgillDates();
-
-  const streak = mcgillStreak(done);
-  document.getElementById('mcgillStreak').textContent = streak ? `${streak}-day streak` : '';
-
-  // The last seven days, today on the right
-  const strip = document.getElementById('mcgillWeekStrip');
-  strip.innerHTML = '';
-  for (let i = 6; i >= 0; i--) {
-    const d = addDays(new Date(todayKey + 'T12:00:00'), -i);
-    const ds = localDateKey(d);
-    const isDone = done.has(ds);
-    const wrap = document.createElement('button');
-    wrap.className = 'week-day calf-week-day';
-    wrap.onclick = () => setMcgillDay(ds);
-    wrap.setAttribute('aria-label', `${fmtDow(ds)} ${fmtDate(ds)}, ${isDone ? 'done' : 'not done'}`);
-    const dot = document.createElement('div');
-    dot.className = 'week-dot' +
-      (isDone ? ' trained' : ds < todayKey ? ' missed' : '') +
-      (ds === mcgillDay ? ' selected' : '');
-    dot.textContent = isDone ? '✓' : d.getDate();
-    const lbl = document.createElement('div');
-    lbl.className = 'week-dot-lbl';
-    lbl.textContent = ds === todayKey ? 'Today' : d.toLocaleDateString('en-AU', { weekday: 'short' });
-    wrap.appendChild(dot); wrap.appendChild(lbl); strip.appendChild(wrap);
-  }
-
-  const entry = mcgillCheckin(mcgillDay);
-  const dayName = mcgillDay === todayKey ? 'TODAY' : fmtDow(mcgillDay).toUpperCase();
-  const btn = document.getElementById('mcgillBtn');
-  btn.classList.toggle('done', !!entry);
-  btn.textContent = entry ? `✓ DONE ${dayName}` : `MARK ${dayName} DONE`;
-  btn.setAttribute('aria-pressed', entry ? 'true' : 'false');
-  document.getElementById('mcgillNoteWrap').hidden = !entry;
-  if (resetNote) document.getElementById('mcgillNote').value = entry?.note || '';
-}
-
-async function toggleMcgill() {
-  const ds = mcgillDay;
-  const entry = mcgillCheckin(ds);
-  if (entry) {
-    if (entry.note && !confirm('Mark as not done? This also removes the note.')) return;
-    abortLoad();
-    queueDelete('checkins', entry.id);
-    checkins = checkins.filter(c => c !== entry);
-  } else {
-    const id = await uuidFromString(`checkin:${MCGILL}:${ds}`);
-    abortLoad();
-    // Undone then redone before the delete was sent: the upsert replaces the row anyway
-    pendingDeletes = pendingDeletes.filter(d => !(d.table === 'checkins' && d.id === id));
-    savePendingDeletes();
-    const c = { id, habit: MCGILL, date: ds, note: '', timestamp: new Date().toISOString() };
-    markPending(c);
-    checkins = [c, ...checkins.filter(x => x.id !== id)];
-  }
-  saveTableCache('checkins');
-  pushPending();
-  renderMcgill();
-  renderHistory();
-}
-
-function saveMcgillNote() {
-  const entry = mcgillCheckin(mcgillDay);
-  if (!entry) return;
-  const note = document.getElementById('mcgillNote').value.trim();
-  if (note === entry.note) return;
-  abortLoad();
-  entry.note = note;
-  markPending(entry);
-  saveTableCache('checkins');
-  pushPending();
-  renderHistory();
-}
-
-function deleteCheckin(id) {
-  if (!confirm('Delete this entry?')) return;
-  abortLoad();
-  queueDelete('checkins', id);
-  checkins = checkins.filter(c => c.id !== id);
-  saveTableCache('checkins');
-  pushPending();
-  renderMcgill();
-  renderHistory();
-}
-
-function mcgillHistoryItems() {
-  return checkins.filter(c => c.habit === MCGILL).slice(0, 120).map(c => ({ date: c.date, html: `
-    <div class="hist-item">
-      ${histHead(c.date, 'McGill')}
-      ${c.note ? `<div class="hist-calf-row"><span>${h(c.note)}</span></div>` : ''}
-      <div class="hist-records">
-        <div class="hist-record">
-          <span>Big 3 done</span>
-          <button class="hist-del" onclick="deleteCheckin('${esc(c.id)}')" title="Delete">×</button>
-        </div>
-      </div>
-    </div>` }));
-}
-
 // ─── EXPORT ───────────────────────────────────────────────────────────────────
 function csvField(v) {
   const s = String(v ?? '');
@@ -3779,22 +3636,6 @@ function exportCSV() {
   const a = document.createElement('a');
   a.href = url;
   a.download = `greyskull-export-${localDateKey(new Date())}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
-function exportMcgillCSV() {
-  const rows = [['Date', 'Day', 'Done', 'Note']];
-  checkins.filter(c => c.habit === MCGILL).slice().sort((a, b) => b.date.localeCompare(a.date))
-    .forEach(c => rows.push([c.date, fmtDow(c.date), 'Yes', c.note || '']));
-  const csv = rows.map(row => row.map(csvField).join(',')).join('\r\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `mcgill-export-${localDateKey(new Date())}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

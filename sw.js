@@ -1,4 +1,4 @@
-const CACHE = 'greyskull-v16';
+const CACHE = 'greyskull-v17';
 const PRECACHE = [
   './',
   'index.html',
