@@ -10,3 +10,14 @@ Stop and ask before merging to `main` only when the change is:
 - **dependent on SQL**: a change that needs a `supabase/*.sql` migration run first. Push it to the working branch, give the SQL to run, and merge only once the user confirms it has run.
 
 Bump the `CACHE` version in `sw.js` with every change to `index.html` so installed copies pick it up.
+
+## Confirming the deploy
+
+`main` deploys to GitHub Pages (https://parlux.github.io/pulls/) through the "pages build and deployment" workflow, usually within about 30 s. After pushing to `main`, don't stop at "merged". Wait for the deploy of the merge commit and report it as live:
+
+```
+gh api "repos/parlux/pulls/actions/runs?head_sha=<sha>" --jq '.workflow_runs[] | {name,status,conclusion}'
+gh api "repos/parlux/pulls/deployments?sha=<sha>" --jq '.[0].id'   # then .../deployments/<id>/statuses → state "success"
+```
+
+If it fails, say so and include the run's link. The cloud sandbox can't fetch github.io directly, so the deployment status is the check.
