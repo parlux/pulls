@@ -2,7 +2,7 @@
 
 Use this as the spec for a small tracking web page/app.
 
-## Program — Block 4 (from Wed 2026-12-02)
+## Program — Block 4 (from Thu 2026-12-03)
 
 New physio program, done **every day** (no A/B split). The day tag shows "Daily".
 
@@ -19,7 +19,7 @@ Rest timer: 90 s after pogos, seated raises, elevated raises and sit to stands; 
 
 Seated raises, sit to stands and toe push-ups keep their Block 3 columns, so the Progress → Calf seated-raise chart carries straight on. New columns (create them with `supabase/calf_block4.sql`): `pogo` (`{reps}`), `weight_shift_hold` (`{seconds}`), `elevated_raise_left` (`{reps}`).
 
-## Program — Block 3 (2026-11-23 → 2026-12-01)
+## Program — Block 3 (2026-11-23 → 2026-12-02)
 
 New physio program, done **every day** (no A/B split, Sundays included). The day tag shows "Daily".
 
