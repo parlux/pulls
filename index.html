@@ -459,7 +459,18 @@
     color: var(--text); font-family: var(--font-body); cursor: pointer; transition: border-color 0.15s;
   }
   .calf-card:hover, .calf-card:focus-visible { border-color: var(--accent); outline: none; }
-  .calf-card.done { background: transparent; border-style: dashed; }
+  /* Finished exercises collapse to one line and sink under a "Done" divider */
+  .calf-card.done { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; background: transparent; border-color: rgba(58,176,106,.45); }
+  .calf-card.done .ex-row-name { font-size: 14px; color: var(--muted); }
+  .calf-card.done .ex-row-sub { color: var(--green); }
+  .calf-card-main { flex: 1; min-width: 0; }
+  .calf-tick { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+    background: var(--green); color: var(--bg); font-weight: 800; font-size: 14px; }
+  .calf-done-lbl { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--green); margin: 14px 0 8px; }
+  .calf-day-prog { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .calf-day-prog b { color: var(--text); }
+  .calf-day-prog-track { flex: 1; height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; }
+  .calf-day-prog-fill { display: block; height: 100%; background: var(--green); transition: width .2s; }
   .calf-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
   .calf-side { display: grid; grid-template-columns: 14px auto 1fr; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .calf-side > b { font-size: 11px; }
@@ -3096,8 +3107,14 @@ function renderCalfDay() {
   let done = 0, total = 0;
   plan.forEach(ex => ex.sides.forEach(s => { done += Math.min(calfSets(s).length, s.sets); total += s.sets; }));
   document.getElementById('calfProgress').textContent = total ? `${done} of ${total} sets logged` : '';
+  // Unfinished exercises stay on top in program order; finished ones sink below a divider
+  const isDone = ex => ex.sides.every(s => calfSets(s).length >= s.sets);
+  const todo = plan.filter(ex => !isDone(ex)), finished = plan.filter(isDone);
+  const prog = `<div class="calf-day-prog"><span><b>${finished.length}/${plan.length}</b> done</span>
+      <span class="calf-day-prog-track"><span class="calf-day-prog-fill" style="width:${Math.round(100 * finished.length / plan.length)}%"></span></span></div>`;
   document.getElementById('calfExerciseCards').innerHTML = plan.length
-    ? plan.map(calfCardHtml).join('')
+    ? prog + todo.map(calfCardHtml).join('')
+      + (finished.length ? `<div class="calf-done-lbl">Done · ${finished.length}</div>` + finished.map(calfCardHtml).join('') : '')
     : '<div class="calf-off-note">Off day — nothing scheduled.</div>';
   document.getElementById('calfNotes').style.display = plan.length ? '' : 'none';
 }
@@ -3126,7 +3143,22 @@ function calfCardHtml(ex) {
   const next = pending ? ` · ↑ L ${fmtTarget(pending)} next`
     : offer ? ` · <span class="ex-row-up">↑ L ${fmtTarget(offer)}?</span>`
     : maxed ? ` · <span class="ex-row-up">L ${h(maxed.toLowerCase())}?</span>` : '';
-  return `<button class="calf-card${complete ? ' done' : ''}" onclick="openCalfSheet('${ex.id}')">
+  if (complete) {
+    const summary = ex.sides.map(s => {
+      const sets = calfSets(s), last = sets[sets.length - 1];
+      let t = `${s.short ? s.short + ' ' : ''}${sets.length}/${s.sets}`;
+      if (ex.kind === 'seconds') t += ` · best ${Math.max(...sets.map(x => x.seconds))}s`;
+      if (ex.kind === 'repsWeight') t += ` · ${last.weight} kg`;
+      if (ex.height && last.height != null) t += ` · ${last.height} cm`;
+      return t;
+    }).join(' · ');
+    return `<button class="calf-card done" onclick="openCalfSheet('${ex.id}')">
+        <span class="calf-tick">✓</span>
+        <span class="calf-card-main"><span class="ex-row-name">${h(ex.title)}</span><span class="ex-row-sub">${h(summary)}</span></span>
+        <span class="ex-row-chev">›</span>
+      </button>`;
+  }
+  return `<button class="calf-card" onclick="openCalfSheet('${ex.id}')">
       <span class="calf-card-top">
         <span><span class="ex-row-name">${h(ex.title)}</span><span class="ex-row-sub">${h(ex.sub)} · ${calfTargetsText(ex)}${next}</span></span>
         <span class="ex-row-right">${offer ? '<span class="bump-chip">↑ Bump</span>' : maxed ? '<span class="bump-chip">Maxed</span>' : ''}${complete ? '<span class="ex-row-check">✓</span>' : '<span class="ex-row-chev">›</span>'}</span>
