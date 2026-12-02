@@ -863,7 +863,8 @@ const CHINUP_PLAN_START = '2026-12-02';
 const CHINUP_SCHEDULE = [null, 'Band-Assisted', 'Negative', 'Band-Assisted', 'Negative', 'Band-Assisted', null]; // Sun..Sat
 const CHINUP_TEST_EVERY_DAYS = 14;
 const CHINUP_TEST_VARIANT = 'Full';
-// Band setups, most help first; each is its own ladder and 15 reps suggests the next one.
+// Band setups, most help first. Assisted chin-ups don't climb the set ladder: the target is always
+// CHINUP_ASSIST_TARGET, and once a session hits it the bump is to the next setup.
 // Bands: Purple heavy, Orange medium, Red light. Doubled bands come first, then single bands.
 const BAND_COLOR = { Purple: '#a35bef', Orange: '#e8a020', Red: '#d63a2f' };
 const CHINUP_BANDS = [
@@ -875,8 +876,12 @@ const CHINUP_BANDS = [
 ];
 // A bump needs a week at the target and as many hit sessions as a week of the plan holds
 const CHINUP_BUMP_NEED = { 'Band-Assisted': { day: 7, session: 3 }, 'Negative': { day: 7, session: 2 } };
-// Starting target on a track with no history (e.g. the first day on a lighter band)
+// Starting target on a track with no history
 const CHINUP_START_TARGET = { sets: 3, repsPerSet: 5 };
+const CHINUP_ASSIST_TARGET = { sets: 3, repsPerSet: 5 };
+// The current band setup, stored as checkins rows { habit, note: setup name, date: from when };
+// the latest row on or before a day wins, and with none it's the first setup
+const CHINUP_BAND_HABIT = 'chinup:band';
 const CHINUP_PLAN_LABEL = { 'Band-Assisted': 'Assisted', 'Negative': 'Negatives' };
 
 const isChinTrack = v => !!CHINUP_BUMP_NEED[v];
@@ -918,6 +923,60 @@ function nextChinupDay(ds) {
 }
 
 const bandOf = name => CHINUP_BANDS.find(b => b.name === name);
+
+function bandRows() {
+  return checkins.filter(c => c.habit === CHINUP_BAND_HABIT && bandOf(c.note))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.timestamp || '').localeCompare(a.timestamp || ''));
+}
+
+function currentBand(ds = localDateKey(new Date())) {
+  return bandRows().find(c => c.date <= ds)?.note || CHINUP_BANDS[0].name;
+}
+
+const nextBand = name => CHINUP_BANDS[CHINUP_BANDS.findIndex(b => b.name === name) + 1]?.name || null;
+
+// Whether any day hit the assisted target on this band setup (enough sets at the target reps)
+function bandTargetHit(band) {
+  const t = CHINUP_ASSIST_TARGET, byDate = {};
+  logs.forEach(l => {
+    const e = l.chinup;
+    if (e.variant === 'Band-Assisted' && e.band === band && e.reps >= t.repsPerSet) byDate[l.date] = (byDate[l.date] || 0) + (e.sets || 1);
+  });
+  return Object.values(byDate).some(n => n >= t.sets);
+}
+
+// Assisted chin-up bump state for the band in use: a queued move for tomorrow, an offer once the
+// target's been hit on the current setup, or `maxed` once it's hit on the last one. Labels feed fmtTarget.
+function bandBump() {
+  const today = localDateKey(new Date()), cur = currentBand(today);
+  const tomorrow = currentBand(addDaysKey(today, 1));
+  if (tomorrow !== cur) return { pending: { label: tomorrow } };
+  if (state.chinup.band !== cur || !bandTargetHit(cur)) return {};
+  const next = nextBand(cur);
+  return next ? { offer: { label: next } } : { maxed: 'Try a full rep' };
+}
+
+// dir > 0: move to the next setup (from today if today's sets aren't done, else tomorrow).
+// dir < 0: undo a move queued for tomorrow.
+function bumpChinupBand(dir) {
+  const today = localDateKey(new Date());
+  abortLoad();
+  if (dir < 0) {
+    bandRows().filter(c => c.date > today).forEach(c => queueDelete('checkins', c.id));
+    checkins = checkins.filter(c => !(c.habit === CHINUP_BAND_HABIT && c.date > today));
+  } else {
+    const next = nextBand(currentBand(today));
+    if (!next) return;
+    const date = todaySetsFor('chinup') >= CHINUP_ASSIST_TARGET.sets ? addDaysKey(today, 1) : today;
+    const c = { id: newId(), habit: CHINUP_BAND_HABIT, date, note: next, timestamp: new Date().toISOString() };
+    markPending(c);
+    checkins = [c, ...checkins];
+    if (date === today) { state.chinup.band = next; state.chinup.reps = String(CHINUP_ASSIST_TARGET.repsPerSet); }
+  }
+  saveTableCache('checkins');
+  pushPending();
+  renderCards();
+}
 
 // Which ladder a logged entry belongs to: its variant, plus the band for assisted chin-ups
 function entryTrack(key, e) {
@@ -1583,14 +1642,13 @@ function prefillVariants() {
     const recent = logs.find(l => l[ex.key]?.variant);
     if (recent) state[ex.key].variant = recent[ex.key].variant;
   });
-  const banded = logs.find(l => l.chinup.variant === 'Band-Assisted' && l.chinup.band);
-  if (banded) state.chinup.band = banded.chinup.band;
   usePlannedChinup();
 }
 
 function usePlannedChinup() {
   const plan = chinupPlan(localDateKey(new Date()));
   if (plan) state.chinup.variant = plan;
+  state.chinup.band = currentBand();
 }
 
 function renderAll(background) {
@@ -1653,18 +1711,13 @@ function prevStep({ sets, repsPerSet }) {
 function exerciseCap(key) {
   const std = RANK_STANDARDS[key], variant = state[key].variant;
   if (!std?.[variant]) return null;
-  // Assisted chin-ups get harder by moving to a lighter band; negatives by lowering slower
-  if (key === 'chinup' && variant === 'Band-Assisted') {
-    const i = CHINUP_BANDS.findIndex(b => b.name === state.chinup.band);
-    const lighter = CHINUP_BANDS[i + 1];
-    return { reps: std[variant][2], hint: lighter ? `Try ${lighter.name} band` : 'Try a full rep' };
-  }
+  // Negatives get harder by lowering slower (assisted chin-ups move band instead, see bandBump)
   if (key === 'chinup' && variant === 'Negative') return { reps: std[variant][2], hint: 'Lower slower' };
   const names = Object.keys(std), next = names[names.indexOf(variant) + 1];
   return { reps: std[variant][2], hint: next ? `Try ${next}` : 'Add weight' };
 }
 
-function fmtTarget(t) { return `${t.sets} × ${t.repsPerSet}`; }
+function fmtTarget(t) { return t.label || `${t.sets} × ${t.repsPerSet}`; }
 
 // Latest stored target effective on or before `date` (targets is newest first)
 function storedTarget(key, date) {
@@ -1679,6 +1732,7 @@ function getTarget(key) {
   const tk = trackKey(key);
   if (!tk) return null;
   if (key === 'chinup' && localDateKey(new Date()) >= CHINUP_PLAN_START && !chinupPlan(localDateKey(new Date()))) return null;
+  if (key === 'chinup' && state.chinup.variant === 'Band-Assisted') return { ...CHINUP_ASSIST_TARGET };
   return fixedTarget(key) || storedTarget(tk, localDateKey(new Date())) || lastSessionTarget(key)
     || (key === 'chinup' ? { ...CHINUP_START_TARGET } : null);
 }
@@ -1742,6 +1796,7 @@ function saveTarget(key, t, effectiveDate) {
 async function bumpTarget(key, dir) {
   const tk = trackKey(key);
   if (!tk || fixedTarget(key)) return;
+  if (key === 'chinup' && state.chinup.variant === 'Band-Assisted') return bumpChinupBand(dir);
   const cur = getTarget(key) || { sets: 1, repsPerSet: defaultReps(key) };
   const today = localDateKey(new Date());
   const up = nextStep(cur, exerciseCap(key));
@@ -1781,7 +1836,7 @@ function seedMissingTargets() {
   prefillVariants(); // chin-ups seed the track planned for today
   ACTIVE_EXERCISES.forEach(({ key, fixed }) => {
     const tk = trackKey(key);
-    if (fixed || !tk || storedTarget(tk, today)) return;
+    if (fixed || !tk || storedTarget(tk, today) || (key === 'chinup' && state.chinup.variant === 'Band-Assisted')) return;
     const t = lastSessionTarget(key);
     if (t) saveTarget(tk, t, today);
   });
@@ -1832,6 +1887,10 @@ function renderCards() {
     if (target) { totalTarget += target.sets; totalDone += Math.min(done, target.sets); }
     const status = ex.key === 'chinup' && chinOff ? 'off'
       : target && done >= target.sets ? 'done' : (rest > 0 ? 'rest' : 'ready');
+    if (ex.key === 'chinup' && target && state.chinup.variant === 'Band-Assisted') {
+      const { pending = null, offer = null, maxed = null } = bandBump();
+      return { ex, done, target, rest, status, pending, offer, maxed };
+    }
     const pending = ex.fixed ? null : upcomingTarget(trackKey(ex.key), target);
     const need = bumpNeed(ex.key);
     const streak = !ex.fixed && target && targetStreak(ex.key, target), cap = exerciseCap(ex.key);
@@ -2130,6 +2189,16 @@ function renderLogSheet() {
     targetEl.innerHTML = s.variant === CHINUP_TEST_VARIANT
       ? `<span class="grow">${due ? 'Unassisted test · one max set' : `Next test <b>${fmtDow(nextChinupTestDate(addDaysKey(today, 1)))} ${fmtDate(nextChinupTestDate(addDaysKey(today, 1)))}</b>`}${chinupTests().length ? ` · best <b>${best}</b>` : ''}</span>`
       : `<span class="grow">No target for ${h(s.variant)}</span>`;
+  } else if (key === 'chinup' && s.variant === 'Band-Assisted' && target) {
+    const { pending, offer, maxed } = bandBump(), isDone = done >= target.sets, cur = currentBand(today);
+    targetEl.classList.toggle('bump', !!(offer || maxed));
+    targetEl.innerHTML = isDone && pending
+      ? `<span class="grow">Next time <b>${h(pending.label)}</b></span><button onclick="bumpChinupBand(-1)">Undo</button>`
+      : offer
+      ? `<span class="grow">${fmtTarget(target)} on ${h(cur)} ✓ ${isDone ? 'Next time' : 'Ready for'} <b>${h(offer.label)}</b>?</span><button class="primary" onclick="bumpChinupBand(1)">${isDone ? 'Bump' : 'Bump today'}</button>`
+      : maxed
+      ? `<span class="grow">${fmtTarget(target)} on ${h(cur)} ✓ <b>${h(maxed)}</b></span>`
+      : `<span class="grow">Target <b>${fmtTarget(target)}</b> on ${h(s.band)}${s.band === cur && nextBand(cur) ? ` · then ${h(nextBand(cur))}` : ''}</span>`;
   } else if (key === 'chinup' && !target) {
     targetEl.classList.remove('bump');
     targetEl.innerHTML = `<span class="grow">Rest day · <b>${h(nextChinupDay(today))}</b> next</span>`;
@@ -2217,7 +2286,7 @@ function setVariant(key, variant) {
 
 function setBand(band) {
   state.chinup.band = band;
-  state.chinup.reps = String(defaultReps('chinup'));
+  state.chinup.reps = String(CHINUP_ASSIST_TARGET.repsPerSet);
   renderCards();
 }
 
