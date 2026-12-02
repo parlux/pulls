@@ -209,6 +209,8 @@
   .sheet-target button.primary { border-color: var(--accent); color: var(--accent); }
   .sheet-target.bump { background: #1f1a10; border: 1px solid var(--accent); border-radius: 12px; padding: 10px 12px; color: var(--text); }
   .sheet-target.bump button.primary { background: var(--accent); color: var(--bg); white-space: nowrap; }
+  .ring-height b { min-width: 52px; text-align: center; font-size: 15px; }
+  .sheet-target[hidden] { display: none; }
   .stepper { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .stepper-btn {
     width: 68px; height: 68px; border-radius: 50%; flex-shrink: 0;
@@ -748,6 +750,7 @@
     <div class="sheet-target" id="sheetTarget"></div>
     <div class="variant-pills" id="sheetVariants"></div>
     <div class="variant-pills" id="sheetBands" hidden></div>
+    <div class="sheet-target ring-height" id="sheetHeight" hidden></div>
     <div class="sheet-vol" id="sheetVol" hidden></div>
     <div class="stepper">
       <button class="stepper-btn" onclick="stepReps(-1)" aria-label="One fewer rep">−</button>
@@ -895,7 +898,7 @@ function calfDayType(dateStr) {
 
 const EXERCISES = [
   { key: 'chinup', label: 'Chin Ups',  color: '#5b8def', variants: ['Band-Assisted', 'Negative', 'Full', 'Weighted'] },
-  { key: 'pushup', label: 'Push Ups',  color: '#e8a020', variants: ['Incline', 'Knee', 'Full', 'Decline', 'Weighted'] },
+  { key: 'pushup', label: 'Push Ups',  color: '#e8a020', variants: ['Incline', 'Knee', 'Full', 'Decline', 'Weighted', 'Rings'] },
   // fixed: maintenance target that never moves (no ladder, bumps or seeding)
   { key: 'deadbug', label: 'Deadbugs', color: '#3ab06a', fixed: { sets: 2, repsPerSet: 6 }, variants: ['Bent-Knee', 'Straight-Leg', 'Iso Hold', 'Weighted'] },
   // paused: hidden from Today, Progress and the rank; past logs still load, sync and show in History
@@ -1030,30 +1033,117 @@ function bumpChinupBand(dir) {
   renderCards();
 }
 
+// ─── RING PUSH-UPS ────────────────────────────────────────────────────────────
+// Incline push-ups on rings, logged per set with the ring height: cm from the floor to the bottom of
+// the ring, feet on a fixed mark. Lower is harder. Each height is its own track with a fixed target,
+// and once it has held for RING_BUMP_NEED the bump lowers the rings one step.
+const RING_VARIANT = 'Rings';
+const RING_TARGET = { sets: 4, repsPerSet: 12 };
+const RING_BUMP_NEED = { day: 7, session: 3 };
+const RING_START_CM = 65, RING_STEP_CM = 5, RING_MIN_CM = 10, RING_MAX_CM = 120;
+// The current height, stored as checkins rows { habit, note: cm, date: from when };
+// the latest row on or before a day wins, and with none it's RING_START_CM
+const RING_HEIGHT_HABIT = 'pushup:rings';
+
+const isRings = (key, e) => key === 'pushup' && e?.variant === RING_VARIANT;
+const fmtCm = cm => `${cm} cm`;
+
+function ringRows() {
+  return checkins.filter(c => c.habit === RING_HEIGHT_HABIT && parseInt(c.note, 10) > 0)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.timestamp || '').localeCompare(a.timestamp || ''));
+}
+
+function currentRingHeight(ds = localDateKey(new Date())) {
+  const row = ringRows().find(c => c.date <= ds);
+  return row ? parseInt(row.note, 10) : RING_START_CM;
+}
+
+const nextRingHeight = cm => cm - RING_STEP_CM >= RING_MIN_CM ? cm - RING_STEP_CM : null;
+
+// Ring push-up bump state for the height in use: a queued move for tomorrow, an offer once the
+// target has held for RING_BUMP_NEED at the current height, or `maxed` at the lowest height.
+// Labels feed fmtTarget.
+function ringBump() {
+  const today = localDateKey(new Date()), cur = currentRingHeight(today);
+  const tomorrow = currentRingHeight(addDaysKey(today, 1));
+  if (tomorrow !== cur) return { pending: { label: fmtCm(tomorrow) } };
+  if (state.pushup.height !== cur) return {};
+  const streak = targetStreak('pushup', RING_TARGET);
+  if (!streakMet(streak, RING_BUMP_NEED)) return { streak };
+  const next = nextRingHeight(cur);
+  return next ? { offer: { label: fmtCm(next) }, streak } : { maxed: 'Try Full', streak };
+}
+
+// dir > 0: lower the rings a step (from today if today's sets aren't done, else tomorrow).
+// dir < 0: undo a move queued for tomorrow.
+function bumpRingHeight(dir) {
+  const today = localDateKey(new Date());
+  abortLoad();
+  if (dir < 0) {
+    ringRows().filter(c => c.date > today).forEach(c => queueDelete('checkins', c.id));
+    checkins = checkins.filter(c => !(c.habit === RING_HEIGHT_HABIT && c.date > today));
+  } else {
+    const next = nextRingHeight(currentRingHeight(today));
+    if (!next) return;
+    const date = todaySetsFor('pushup') >= RING_TARGET.sets ? addDaysKey(today, 1) : today;
+    const c = { id: newId(), habit: RING_HEIGHT_HABIT, date, note: String(next), timestamp: new Date().toISOString() };
+    markPending(c);
+    checkins = [c, ...checkins];
+    if (date === today) { state.pushup.height = next; state.pushup.reps = String(RING_TARGET.repsPerSet); }
+  }
+  saveTableCache('checkins');
+  pushPending();
+  renderCards();
+}
+
+// Height for the next set only (e.g. raising the rings to finish a session); the bump moves the plan
+function stepRingHeight(d) {
+  const cm = Math.min(RING_MAX_CM, Math.max(RING_MIN_CM, (state.pushup.height || RING_START_CM) + d * RING_STEP_CM));
+  state.pushup.height = cm;
+  state.pushup.reps = String(defaultReps('pushup'));
+  renderCards();
+}
+
+// Rank band for a ring height: interpolates from Full at floor level to about Incline at
+// RING_START_CM and above (hands higher means a smaller share of bodyweight)
+function ringStandard(cm) {
+  const t = Math.min(1, Math.max(0, (cm ?? RING_START_CM) / RING_START_CM));
+  const lerp = (a, b) => Math.round(a + (b - a) * t);
+  return [lerp(25, 10), lerp(75, 35), lerp(50, 30)];
+}
+
 // Which ladder a logged entry belongs to: its variant, plus the band for assisted chin-ups
+// and the height for ring push-ups
 function entryTrack(key, e) {
+  if (isRings(key, e)) return `${e.variant}:${e.height ?? ''}`;
   return key === 'chinup' && e.variant === 'Band-Assisted' ? `${e.variant}:${e.band || ''}` : e.variant;
 }
 
-// Variant as shown, with the band for assisted chin-ups
+// Variant as shown, with the band for assisted chin-ups and the height for ring push-ups
 function variantLabel(key, e) {
+  if (isRings(key, e) && e.height) return `${e.variant} · ${fmtCm(e.height)}`;
   return key === 'chinup' && e.variant === 'Band-Assisted' && e.band ? `${e.variant} · ${e.band}` : (e.variant || '');
 }
 
 // The targets row key for the exercise's current variant. Chin-ups only have targets on the
-// Assisted (per band) and Negative tracks, so this is null on Full / Weighted.
+// Assisted (per band) and Negative tracks, so this is null on Full / Weighted. Ring push-ups
+// are tracked per height (their target is fixed, so nothing is stored under that key).
 function trackKey(key) {
+  if (isRings(key, state[key])) return 'pushup:' + entryTrack(key, state.pushup);
   if (key !== 'chinup') return key;
   const s = state.chinup;
   return isChinTrack(s.variant) ? 'chinup:' + entryTrack(key, s) : null;
 }
 
 // Whether a logged entry counts toward the exercise's current target
+// (ring push-ups and the other push-up versions don't count toward each other)
 function inTrack(key, e) {
+  if (key === 'pushup') return isRings(key, e) || isRings(key, state.pushup) ? entryTrack(key, e) === entryTrack(key, state.pushup) : true;
   return key !== 'chinup' || entryTrack(key, e) === entryTrack(key, state.chinup);
 }
 
 function bumpNeed(key) {
+  if (isRings(key, state[key])) return RING_BUMP_NEED;
   return key === 'chinup' ? CHINUP_BUMP_NEED[state.chinup.variant] : BUMP_NEED;
 }
 
@@ -1098,7 +1188,7 @@ let holdTimer = null;    // { phase, prep, limit, t0, ... } while the hold timer
 
 const defaultState = () => ({
   chinup: { variant: 'Band-Assisted', band: CHINUP_BANDS[0].name, sets: '1', reps: '' },
-  pushup: { variant: 'Knee',          sets: '1', reps: '' },
+  pushup: { variant: 'Knee', height: RING_START_CM, sets: '1', reps: '' },
   deadbug: { variant: 'Bent-Knee',    sets: '1', reps: '' },
   burpee: { variant: 'No Jump',       sets: '1', reps: '' },
   splitsquat: { variant: 'Bodyweight', sets: '1', reps: '' },
@@ -1218,6 +1308,7 @@ function normalizeRecord(r) {
     };
   });
   log.chinup.band = r.chinup_band || '';
+  log.pushup.height = r.pushup_height ?? null;
   return log;
 }
 
@@ -1231,6 +1322,8 @@ function buildFields(log) {
   });
   // Needs supabase/chinup_band.sql
   f.chinup_band = log.chinup?.band || null;
+  // Needs supabase/pushup_rings.sql
+  f.pushup_height = intOrNull(log.pushup?.height);
   return f;
 }
 
@@ -1701,12 +1794,17 @@ function prefillVariants() {
     if (recent) state[ex.key].variant = recent[ex.key].variant;
   });
   usePlannedChinup();
+  useCurrentRingHeight();
 }
 
 function usePlannedChinup() {
   const plan = chinupPlan(localDateKey(new Date()));
   if (plan) state.chinup.variant = plan;
   state.chinup.band = currentBand();
+}
+
+function useCurrentRingHeight() {
+  state.pushup.height = currentRingHeight();
 }
 
 function renderAll(background) {
@@ -1791,6 +1889,7 @@ function getTarget(key) {
   if (!tk) return null;
   if (key === 'chinup' && localDateKey(new Date()) >= CHINUP_PLAN_START && !chinupPlan(localDateKey(new Date()))) return null;
   if (key === 'chinup' && state.chinup.variant === 'Band-Assisted') return { ...CHINUP_ASSIST_TARGET };
+  if (isRings(key, state[key])) return { ...RING_TARGET };
   return fixedTarget(key) || storedTarget(tk, localDateKey(new Date())) || lastSessionTarget(key)
     || (key === 'chinup' ? { ...CHINUP_START_TARGET } : null);
 }
@@ -1855,6 +1954,7 @@ async function bumpTarget(key, dir) {
   const tk = trackKey(key);
   if (!tk || fixedTarget(key)) return;
   if (key === 'chinup' && state.chinup.variant === 'Band-Assisted') return bumpChinupBand(dir);
+  if (isRings(key, state[key])) return bumpRingHeight(dir);
   const cur = getTarget(key) || { sets: 1, repsPerSet: defaultReps(key) };
   const today = localDateKey(new Date());
   const up = nextStep(cur, exerciseCap(key));
@@ -1894,7 +1994,7 @@ function seedMissingTargets() {
   prefillVariants(); // chin-ups seed the track planned for today
   ACTIVE_EXERCISES.forEach(({ key, fixed }) => {
     const tk = trackKey(key);
-    if (fixed || !tk || storedTarget(tk, today) || (key === 'chinup' && state.chinup.variant === 'Band-Assisted')) return;
+    if (fixed || !tk || storedTarget(tk, today) || (key === 'chinup' && state.chinup.variant === 'Band-Assisted') || isRings(key, state[key])) return;
     const t = lastSessionTarget(key);
     if (t) saveTarget(tk, t, today);
   });
@@ -1947,6 +2047,10 @@ function renderCards() {
       : target && done >= target.sets ? 'done' : (rest > 0 ? 'rest' : 'ready');
     if (ex.key === 'chinup' && target && state.chinup.variant === 'Band-Assisted') {
       const { pending = null, offer = null, maxed = null } = bandBump();
+      return { ex, done, target, rest, status, pending, offer, maxed };
+    }
+    if (target && isRings(ex.key, state[ex.key])) {
+      const { pending = null, offer = null, maxed = null } = ringBump();
       return { ex, done, target, rest, status, pending, offer, maxed };
     }
     const pending = ex.fixed ? null : upcomingTarget(trackKey(ex.key), target);
@@ -2201,6 +2305,8 @@ function closeLogSheet() {
   document.getElementById('logSheetWrap').classList.remove('sheet-open');
   // After a test or an off-plan version, chin-ups go back to today's planned version
   if (key === 'chinup') { usePlannedChinup(); renderCards(); }
+  // A one-off height goes back to the planned one
+  if (key === 'pushup' && state.pushup.height !== currentRingHeight()) { useCurrentRingHeight(); renderCards(); }
 }
 
 // The unassisted test: one max set of Full chin-ups, 0 allowed. Opens on the last test's reps.
@@ -2257,6 +2363,18 @@ function renderLogSheet() {
       : maxed
       ? `<span class="grow">${fmtTarget(target)} on ${h(cur)} ✓ <b>${h(maxed)}</b></span>`
       : `<span class="grow">Target <b>${fmtTarget(target)}</b> on ${h(s.band)}${s.band === cur && nextBand(cur) ? ` · then ${h(nextBand(cur))}` : ''}</span>`;
+  } else if (isRings(key, s) && target) {
+    const { pending, offer, maxed, streak } = ringBump(), isDone = done >= target.sets, cur = currentRingHeight(today);
+    const off = s.height !== cur;
+    targetEl.classList.toggle('bump', !!(offer || maxed));
+    targetEl.innerHTML = isDone && pending
+      ? `<span class="grow">Next time <b>${h(pending.label)}</b></span><button onclick="bumpRingHeight(-1)">Undo</button>`
+      : offer
+      ? `<span class="grow">A week at ${fmtTarget(target)} ✓ ${isDone ? 'Next time' : 'Ready for'} <b>${h(offer.label)}</b>?</span><button class="primary" onclick="bumpRingHeight(1)">${isDone ? 'Bump' : 'Bump today'}</button>`
+      : maxed
+      ? `<span class="grow">${fmtTarget(target)} at ${fmtCm(cur)} ✓ <b>${h(maxed)}</b></span>`
+      : `<span class="grow">Target <b>${fmtTarget(target)}</b> at ${fmtCm(cur)}${off ? ` · this set ${fmtCm(s.height)}`
+          : Object.entries(RING_BUMP_NEED).map(([unit, n]) => ` · ${unit} ${Math.min((streak?.[unit] || 0) + (isDone ? 0 : 1), n)} of ${n}`).join('')}</span>`;
   } else if (key === 'chinup' && !target) {
     targetEl.classList.remove('bump');
     targetEl.innerHTML = `<span class="grow">Rest day · <b>${h(nextChinupDay(today))}</b> next</span>`;
@@ -2277,6 +2395,14 @@ function renderLogSheet() {
   bandsEl.innerHTML = bandsEl.hidden ? '' : CHINUP_BANDS.map(b =>
     `<button class="pill band-pill${s.band === b.name ? ' active' : ''}" onclick="setBand('${esc(b.name)}')">${b.bands.map(n => `<span class="dot" style="background:${BAND_COLOR[n]}"></span>`).join('')}${h(b.name)}</button>`
   ).join('');
+  const heightEl = document.getElementById('sheetHeight');
+  heightEl.hidden = !isRings(key, s);
+  if (!heightEl.hidden) {
+    heightEl.innerHTML = `<span class="grow">Ring height</span>
+      <button onclick="stepRingHeight(-1)" aria-label="Lower the rings"${s.height <= RING_MIN_CM ? ' disabled' : ''}>−</button>
+      <b>${fmtCm(s.height)}</b>
+      <button onclick="stepRingHeight(1)" aria-label="Raise the rings"${s.height >= RING_MAX_CM ? ' disabled' : ''}>+</button>`;
+  }
   renderVolumeBar(document.getElementById('sheetVol'), key, entryTrack(key, s), sheetJustLogged ? 0 : reps * (num(s.sets) || 1));
   document.getElementById('sheetReps').textContent = reps;
 
@@ -2339,6 +2465,11 @@ function setVariant(key, variant) {
   // Chin-up versions each have their own target, so start the reps from that one
   if (key === 'chinup') state.chinup.reps = String(variant === CHINUP_TEST_VARIANT
     ? (chinupTests()[0]?.chinup.reps ?? 0) : defaultReps(key));
+  // Ring push-ups start at the planned height, on their own target
+  if (key === 'pushup') {
+    state.pushup.height = currentRingHeight();
+    state.pushup.reps = String(defaultReps(key));
+  }
   renderCards();
 }
 
@@ -2385,6 +2516,7 @@ async function logExercise(key) {
   log.chinup.band = '';
   log[key] = { variant: s.variant, sets: num(s.sets) || 1, reps: reps };
   if (key === 'chinup') log.chinup.band = s.variant === 'Band-Assisted' ? s.band : '';
+  log.pushup.height = isRings(key, s) ? s.height : null;
   const win = prWins(key, entryTrack(key, log[key]), reps, log[key].sets);
 
   markPending(log);
@@ -2448,7 +2580,12 @@ function applyVariantEdit(variant) {
   const recs = variantEditLogs(date, key).filter(l => l[key].variant !== variant);
   if (!recs.length) return;
   abortLoad();
-  recs.forEach(l => { l[key].variant = variant; markPending(l); });
+  recs.forEach(l => {
+    l[key].variant = variant;
+    // Sets moved onto rings take the height planned that day; sets moved off drop theirs
+    if (key === 'pushup') l.pushup.height = isRings(key, l.pushup) ? (l.pushup.height ?? currentRingHeight(date)) : null;
+    markPending(l);
+  });
   // Fixing the latest day also fixes what the next set pre-fills with
   if (logs.find(l => l[key].variant)?.date === date) state[key].variant = variant;
   saveTableCache('logs');
@@ -2571,7 +2708,8 @@ function workoutHistoryItems() {
         .map(ex => {
           const d = log[ex.key];
           const tag = ex.key === 'chinup' && d.variant === CHINUP_TEST_VARIANT ? ' test'
-            : ex.key === 'chinup' && d.variant === 'Band-Assisted' && d.band ? ` ${d.band}` : '';
+            : ex.key === 'chinup' && d.variant === 'Band-Assisted' && d.band ? ` ${d.band}`
+            : isRings(ex.key, d) && d.height ? ` rings ${fmtCm(d.height)}` : '';
           return `${ex.label}${tag} ${d.sets}×${d.reps}`;
         });
       const desc = parts.join(' · ') || '—';
@@ -2604,11 +2742,11 @@ function exerciseScore(ex) {
   let best = null;
   logs.forEach(l => {
     const e = l[ex.key];
-    const band = std[e.variant];
+    const band = isRings(ex.key, e) ? ringStandard(e.height) : std[e.variant];
     if (!band || l.date < from || !e.reps) return;
     const [lo, hi, cap] = band;
     const score = Math.round(lo + (hi - lo) * Math.min(e.reps, cap) / cap);
-    if (!best || score > best.score) best = { score, variant: e.variant, reps: e.reps, date: l.date };
+    if (!best || score > best.score) best = { score, variant: variantLabel(ex.key, e), reps: e.reps, date: l.date };
   });
   return best;
 }
@@ -2711,10 +2849,15 @@ function setChartRange(range) {
 // identity only, not a difficulty ordering (e.g. pushup's array isn't a strict ladder).
 const VARIANT_PALETTE = ['#5b8def', '#e8a020', '#3ab06a', '#d63a2f', '#a35bef', '#2fb8c4'];
 const VARIANT_MISSED_COLOR = '#45454c';
+const RING_SHADES = ['#2fb8c4', '#3ab06a', '#5b8def', '#a35bef', '#d63a2f', '#e8a020'];
+const RING_LINE_COLOR = '#9b98a0';
 
 function variantColor(ex, variant) {
   if (!variant) return VARIANT_MISSED_COLOR;
   if (ex.key === 'chinup' && bandOf(variant)) return bandOf(variant).color;
+  // Ring push-ups shade by height, one colour per step below the start height
+  const cm = ex.key === 'pushup' && /^Rings (\d+) cm$/.exec(variant)?.[1];
+  if (cm) return RING_SHADES[Math.abs(Math.round((RING_START_CM - cm) / RING_STEP_CM)) % RING_SHADES.length];
   const idx = ex.variants.indexOf(variant);
   return VARIANT_PALETTE[(idx < 0 ? 0 : idx) % VARIANT_PALETTE.length];
 }
@@ -2722,7 +2865,9 @@ function variantColor(ex, variant) {
 // Chin-ups chart one version at a time, since the plan alternates them day to day
 const chinupShown = (ex, e) => ex.key !== 'chinup' || e.variant === progressChinup;
 // Run label: the band for assisted chin-ups, so each band shades as its own run
-const sessionLabel = (ex, e) => ex.key === 'chinup' && e.variant === 'Band-Assisted' && e.band ? e.band : e.variant;
+// and the height for ring push-ups
+const sessionLabel = (ex, e) => ex.key === 'chinup' && e.variant === 'Band-Assisted' && e.band ? e.band
+  : isRings(ex.key, e) && e.height ? `${e.variant} ${fmtCm(e.height)}` : e.variant;
 
 // Per-day totals for `ex` with from <= date <= to: sum sets×reps across all records per day
 function dailySessions(ex, from, to) {
@@ -2737,6 +2882,8 @@ function dailySessions(ex, from, to) {
       byDate[d].sets += l[ex.key].sets;
       byDate[d].maxReps = Math.max(byDate[d].maxReps, l[ex.key].reps);
       byDate[d].variant = sessionLabel(ex, l[ex.key]); // use most recent variant for label
+      // Ring push-ups: the lowest (hardest) height used that day
+      if (isRings(ex.key, l[ex.key]) && l[ex.key].height) byDate[d].height = Math.min(byDate[d].height ?? Infinity, l[ex.key].height);
     });
   return byDate;
 }
@@ -2869,6 +3016,9 @@ function renderFocus() {
   const lastIdx = pts.length - 1 - [...pts].reverse().findIndex(Boolean);
   const dense = pts.length > 45;
   const fixedYWidth = scale => { scale.width = 28; };
+  // Ring push-ups: a stepped line of the day's ring height on a right-hand cm axis (falling is progress)
+  const showHeight = pts.some(p => p?.height);
+  const heightAxis = { position: 'right', afterFit: scale => { scale.width = 38; }, grid: { display: false }, border: { display: false } };
   const tooltip = {
     backgroundColor: '#141416',
     borderColor: '#2a2a30',
@@ -2898,7 +3048,17 @@ function renderFocus() {
             ? variantColor(ex, carried[c.p1DataIndex]) : VARIANT_MISSED_COLOR,
           borderDash: c => carried[c.p0DataIndex] === carried[c.p1DataIndex] ? undefined : [3, 3],
         },
-      }],
+      }, ...(showHeight ? [{
+        data: pts.map(p => p?.height ?? null),
+        yAxisID: 'h',
+        spanGaps: true,
+        stepped: true,
+        borderColor: RING_LINE_COLOR,
+        borderWidth: 1.2,
+        borderDash: [4, 3],
+        pointRadius: 0,
+        pointHoverRadius: 3,
+      }] : [])],
     },
     options: {
       responsive: true,
@@ -2911,6 +3071,7 @@ function renderFocus() {
           callbacks: {
             label: item => {
               const p = pts[item.dataIndex];
+              if (item.datasetIndex === 1) return `Rings at ${fmtCm(p.height)}`;
               return `${fmtScheme(p)} · ${p.total} total · ${p.variant}`;
             },
           },
@@ -2930,6 +3091,12 @@ function renderFocus() {
           grid: { color: '#1c1c20' },
           border: { display: false },
         },
+        ...(showHeight ? { h: {
+          ...heightAxis,
+          suggestedMin: Math.max(0, Math.min(...pts.filter(p => p?.height).map(p => p.height)) - 2 * RING_STEP_CM),
+          suggestedMax: Math.max(...pts.filter(p => p?.height).map(p => p.height)) + RING_STEP_CM,
+          ticks: { color: RING_LINE_COLOR, font: { size: 10 }, precision: 0, maxTicksLimit: 4, callback: v => `${v}cm` },
+        } } : {}),
       },
     },
     plugins: [variantBandsPlugin],
@@ -2956,6 +3123,8 @@ function renderFocus() {
       scales: {
         x: { offset: true, display: false },
         y: { min: 0, afterFit: fixedYWidth, ticks: { display: false }, grid: { display: false }, border: { display: false } },
+        // Same right-hand gutter as the line chart, so the bars line up with its days
+        ...(showHeight ? { h: { ...heightAxis, ticks: { display: false } } } : {}),
       },
     },
   });
