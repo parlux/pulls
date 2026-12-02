@@ -355,7 +355,7 @@
   .chin-pills { padding: 0 0 12px; }
   .band-pill { display: inline-flex; align-items: center; gap: 6px; }
   .band-pill .dot { width: 8px; height: 8px; border-radius: 50%; }
-  .band-pill small { font-weight: 400; opacity: 0.7; }
+  .band-pill .dot + .dot { margin-left: -3px; }
 
   .seg {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 18px;
@@ -863,10 +863,15 @@ const CHINUP_PLAN_START = '2026-12-02';
 const CHINUP_SCHEDULE = [null, 'Band-Assisted', 'Negative', 'Band-Assisted', 'Negative', 'Band-Assisted', null]; // Sun..Sat
 const CHINUP_TEST_EVERY_DAYS = 14;
 const CHINUP_TEST_VARIANT = 'Full';
-const CHINUP_BANDS = [ // heaviest first
-  { name: 'Purple', note: 'Heavy',  color: '#a35bef' },
-  { name: 'Orange', note: 'Medium', color: '#e8a020' },
-  { name: 'Red',    note: 'Light',  color: '#d63a2f' },
+// Band setups, most help first; each is its own ladder and 15 reps suggests the next one.
+// Bands: Purple heavy, Orange medium, Red light. Doubled bands come first, then single bands.
+const BAND_COLOR = { Purple: '#a35bef', Orange: '#e8a020', Red: '#d63a2f' };
+const CHINUP_BANDS = [
+  { name: 'Purple + Orange', bands: ['Purple', 'Orange'], color: '#d68cf0' },
+  { name: 'Purple + Red',    bands: ['Purple', 'Red'],    color: '#ef5fa0' },
+  { name: 'Purple',          bands: ['Purple'],           color: BAND_COLOR.Purple },
+  { name: 'Orange',          bands: ['Orange'],           color: BAND_COLOR.Orange },
+  { name: 'Red',             bands: ['Red'],              color: BAND_COLOR.Red },
 ];
 // A bump needs a week at the target and as many hit sessions as a week of the plan holds
 const CHINUP_BUMP_NEED = { 'Band-Assisted': { day: 7, session: 3 }, 'Negative': { day: 7, session: 2 } };
@@ -2143,7 +2148,7 @@ function renderLogSheet() {
   const bandsEl = document.getElementById('sheetBands');
   bandsEl.hidden = !(key === 'chinup' && s.variant === 'Band-Assisted');
   bandsEl.innerHTML = bandsEl.hidden ? '' : CHINUP_BANDS.map(b =>
-    `<button class="pill band-pill${s.band === b.name ? ' active' : ''}" onclick="setBand('${b.name}')"><span class="dot" style="background:${b.color}"></span>${b.name} <small>${b.note}</small></button>`
+    `<button class="pill band-pill${s.band === b.name ? ' active' : ''}" onclick="setBand('${esc(b.name)}')">${b.bands.map(n => `<span class="dot" style="background:${BAND_COLOR[n]}"></span>`).join('')}${h(b.name)}</button>`
   ).join('');
   renderVolumeBar(document.getElementById('sheetVol'), key, entryTrack(key, s), sheetJustLogged ? 0 : reps * (num(s.sets) || 1));
   document.getElementById('sheetReps').textContent = reps;
