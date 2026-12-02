@@ -352,6 +352,10 @@
   .ex-pills { margin: 0 -20px 14px; padding: 0 20px; }
   .ex-pills .pill { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; font-size: 13px; }
   .ex-pills .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .chin-pills { padding: 0 0 12px; }
+  .band-pill { display: inline-flex; align-items: center; gap: 6px; }
+  .band-pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .band-pill small { font-weight: 400; opacity: 0.7; }
 
   .seg {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 18px;
@@ -696,6 +700,7 @@
     </div>
     <div class="sheet-target" id="sheetTarget"></div>
     <div class="variant-pills" id="sheetVariants"></div>
+    <div class="variant-pills" id="sheetBands" hidden></div>
     <div class="sheet-vol" id="sheetVol" hidden></div>
     <div class="stepper">
       <button class="stepper-btn" onclick="stepReps(-1)" aria-label="One fewer rep">−</button>
@@ -849,6 +854,93 @@ const EXERCISES = [
 // The exercises currently in the program (EXERCISES also keeps paused ones so their data is kept)
 const ACTIVE_EXERCISES = EXERCISES.filter(ex => !ex.paused);
 
+// ─── CHIN-UP PLAN ─────────────────────────────────────────────────────────────
+// From 2026-12-02: band-assisted Mon/Wed/Fri, negatives Tue/Thu, weekends off. Every second
+// Wednesday starts with an unassisted max-rep test (logged as Full), done before the assisted sets.
+// Assisted and Negative each keep their own target and streak, and assisted is split by band,
+// so a lighter band starts its own ladder.
+const CHINUP_PLAN_START = '2026-12-02';
+const CHINUP_SCHEDULE = [null, 'Band-Assisted', 'Negative', 'Band-Assisted', 'Negative', 'Band-Assisted', null]; // Sun..Sat
+const CHINUP_TEST_EVERY_DAYS = 14;
+const CHINUP_TEST_VARIANT = 'Full';
+const CHINUP_BANDS = [ // heaviest first
+  { name: 'Purple', note: 'Heavy',  color: '#a35bef' },
+  { name: 'Orange', note: 'Medium', color: '#e8a020' },
+  { name: 'Red',    note: 'Light',  color: '#d63a2f' },
+];
+// A bump needs a week at the target and as many hit sessions as a week of the plan holds
+const CHINUP_BUMP_NEED = { 'Band-Assisted': { day: 7, session: 3 }, 'Negative': { day: 7, session: 2 } };
+// Starting target on a track with no history (e.g. the first day on a lighter band)
+const CHINUP_START_TARGET = { sets: 3, repsPerSet: 5 };
+const CHINUP_PLAN_LABEL = { 'Band-Assisted': 'Assisted', 'Negative': 'Negatives' };
+
+const isChinTrack = v => !!CHINUP_BUMP_NEED[v];
+const dayIndex = ds => Math.round((new Date(ds + 'T12:00:00') - new Date(CHINUP_PLAN_START + 'T12:00:00')) / 86400000);
+
+// The variant planned for a day, or null on a rest day (or before the plan)
+function chinupPlan(ds) {
+  if (ds < CHINUP_PLAN_START) return null;
+  return CHINUP_SCHEDULE[new Date(ds + 'T12:00:00').getDay()];
+}
+
+// The latest scheduled test day on or before `ds`
+function chinupTestDate(ds) {
+  if (ds < CHINUP_PLAN_START) return null;
+  const n = dayIndex(ds);
+  return localDateKey(addDays(new Date(CHINUP_PLAN_START + 'T12:00:00'), n - n % CHINUP_TEST_EVERY_DAYS));
+}
+
+function nextChinupTestDate(ds) {
+  const n = Math.max(0, dayIndex(ds));
+  return localDateKey(addDays(new Date(CHINUP_PLAN_START + 'T12:00:00'), Math.ceil(n / CHINUP_TEST_EVERY_DAYS) * CHINUP_TEST_EVERY_DAYS));
+}
+
+const chinupTests = () => logs.filter(l => l.chinup.variant === CHINUP_TEST_VARIANT && l.chinup.reps != null);
+
+// The scheduled test date still waiting for an attempt (stays due until one is logged), else null
+function chinupTestDue(today = localDateKey(new Date())) {
+  const t = chinupTestDate(today);
+  return t && !chinupTests().some(l => l.date >= t) ? t : null;
+}
+
+// Next planned chin-up day after `ds`, e.g. 'Assisted Mon'
+function nextChinupDay(ds) {
+  for (let i = 1; i <= 7; i++) {
+    const d = localDateKey(addDays(new Date(ds + 'T12:00:00'), i));
+    if (chinupPlan(d)) return `${CHINUP_PLAN_LABEL[chinupPlan(d)]} ${fmtDow(d)}`;
+  }
+  return '';
+}
+
+const bandOf = name => CHINUP_BANDS.find(b => b.name === name);
+
+// Which ladder a logged entry belongs to: its variant, plus the band for assisted chin-ups
+function entryTrack(key, e) {
+  return key === 'chinup' && e.variant === 'Band-Assisted' ? `${e.variant}:${e.band || ''}` : e.variant;
+}
+
+// Variant as shown, with the band for assisted chin-ups
+function variantLabel(key, e) {
+  return key === 'chinup' && e.variant === 'Band-Assisted' && e.band ? `${e.variant} · ${e.band}` : (e.variant || '');
+}
+
+// The targets row key for the exercise's current variant. Chin-ups only have targets on the
+// Assisted (per band) and Negative tracks, so this is null on Full / Weighted.
+function trackKey(key) {
+  if (key !== 'chinup') return key;
+  const s = state.chinup;
+  return isChinTrack(s.variant) ? 'chinup:' + entryTrack(key, s) : null;
+}
+
+// Whether a logged entry counts toward the exercise's current target
+function inTrack(key, e) {
+  return key !== 'chinup' || entryTrack(key, e) === entryTrack(key, state.chinup);
+}
+
+function bumpNeed(key) {
+  return key === 'chinup' ? CHINUP_BUMP_NEED[state.chinup.variant] : BUMP_NEED;
+}
+
 // ─── ATHLETICISM RANK ─────────────────────────────────────────────────────────
 // Per variant: [lo, hi, capReps] — a best set scores lo + (hi-lo) × min(reps, cap)/cap.
 // Bands overlap so a strong set on an easier variant ≈ a weak set on the next one.
@@ -874,6 +966,7 @@ let logs = [];
 let charts = {};
 let chartRange = '1m';
 let progressEx = 'chinup';
+let progressChinup = 'Band-Assisted'; // which chin-up version Progress charts
 const CALF_PROGRESS_PILL = { key: 'calf', label: 'Calf', color: '#5b8def' };
 let historyFilter = 'all'; // 'all' | 'workouts' | 'calf'
 let calfLogs = [];
@@ -888,7 +981,7 @@ let calfRest = null;     // { end, total } while the between-sets rest countdown
 let holdTimer = null;    // { phase, prep, limit, t0, ... } while the hold timer is open
 
 const defaultState = () => ({
-  chinup: { variant: 'Band-Assisted', sets: '1', reps: '' },
+  chinup: { variant: 'Band-Assisted', band: CHINUP_BANDS[0].name, sets: '1', reps: '' },
   pushup: { variant: 'Knee',          sets: '1', reps: '' },
   deadbug: { variant: 'Bent-Knee',    sets: '1', reps: '' },
   burpee: { variant: 'No Jump',       sets: '1', reps: '' },
@@ -1008,6 +1101,7 @@ function normalizeRecord(r) {
       reps: r[ex.key + '_reps'] ?? null,
     };
   });
+  log.chinup.band = r.chinup_band || '';
   return log;
 }
 
@@ -1019,6 +1113,8 @@ function buildFields(log) {
     f[ex.key + '_sets']    = intOrNull(d.sets);
     f[ex.key + '_reps']    = intOrNull(d.reps);
   });
+  // Needs supabase/chinup_band.sql
+  f.chinup_band = log.chinup?.band || null;
   return f;
 }
 
@@ -1476,12 +1572,24 @@ async function sync(meta, full) {
   return true;
 }
 
-function renderAll(background) {
-  // Pre-fill each exercise variant from its most recent log entry
+// Pre-fill each exercise variant from its most recent log entry; chin-ups follow the plan on training days
+function prefillVariants() {
   EXERCISES.forEach(ex => {
     const recent = logs.find(l => l[ex.key]?.variant);
     if (recent) state[ex.key].variant = recent[ex.key].variant;
   });
+  const banded = logs.find(l => l.chinup.variant === 'Band-Assisted' && l.chinup.band);
+  if (banded) state.chinup.band = banded.chinup.band;
+  usePlannedChinup();
+}
+
+function usePlannedChinup() {
+  const plan = chinupPlan(localDateKey(new Date()));
+  if (plan) state.chinup.variant = plan;
+}
+
+function renderAll(background) {
+  prefillVariants();
 
   renderCards();
   // A background refresh keeps unsaved notes unless the day has rolled over
@@ -1540,6 +1648,13 @@ function prevStep({ sets, repsPerSet }) {
 function exerciseCap(key) {
   const std = RANK_STANDARDS[key], variant = state[key].variant;
   if (!std?.[variant]) return null;
+  // Assisted chin-ups get harder by moving to a lighter band; negatives by lowering slower
+  if (key === 'chinup' && variant === 'Band-Assisted') {
+    const i = CHINUP_BANDS.findIndex(b => b.name === state.chinup.band);
+    const lighter = CHINUP_BANDS[i + 1];
+    return { reps: std[variant][2], hint: lighter ? `Try ${lighter.name} band` : 'Try a full rep' };
+  }
+  if (key === 'chinup' && variant === 'Negative') return { reps: std[variant][2], hint: 'Lower slower' };
   const names = Object.keys(std), next = names[names.indexOf(variant) + 1];
   return { reps: std[variant][2], hint: next ? `Try ${next}` : 'Add weight' };
 }
@@ -1554,18 +1669,23 @@ function storedTarget(key, date) {
 
 const fixedTarget = key => EXERCISES.find(ex => ex.key === key)?.fixed || null;
 
+// Null for chin-ups off the Assisted / Negative tracks, and on plan rest days
 function getTarget(key) {
-  return fixedTarget(key) || storedTarget(key, localDateKey(new Date())) || lastSessionTarget(key);
+  const tk = trackKey(key);
+  if (!tk) return null;
+  if (key === 'chinup' && localDateKey(new Date()) >= CHINUP_PLAN_START && !chinupPlan(localDateKey(new Date()))) return null;
+  return fixedTarget(key) || storedTarget(tk, localDateKey(new Date())) || lastSessionTarget(key)
+    || (key === 'chinup' ? { ...CHINUP_START_TARGET } : null);
 }
 
 // Start of the current target: the earliest of the latest run of rows with the same value,
 // skipping rows overridden by a newer row before they took effect (e.g. an undone bump).
 // '' when no earlier, different target exists: a first (e.g. seeded) row isn't a change.
 function targetSince(key, target) {
-  const today = localDateKey(new Date());
+  const today = localDateKey(new Date()), tk = trackKey(key);
   let since = '', minEff = '\uffff';
   for (const t of targets) {
-    if (t.exercise !== key || t.effectiveDate > today || !t.sets || !t.reps || t.effectiveDate >= minEff) continue;
+    if (t.exercise !== tk || t.effectiveDate > today || !t.sets || !t.reps || t.effectiveDate >= minEff) continue;
     minEff = t.effectiveDate;
     if (t.sets !== target.sets || t.reps !== target.repsPerSet) return since;
     since = t.effectiveDate;
@@ -1581,7 +1701,7 @@ function targetStreak(key, target) {
   const today = localDateKey(new Date());
   const since = targetSince(key, target);
   const byDate = {};
-  logs.forEach(l => { const e = l[key]; if (e?.sets != null && e?.reps != null) (byDate[l.date] ??= []).push(e); });
+  logs.forEach(l => { const e = l[key]; if (e?.sets != null && e?.reps != null && inTrack(key, e)) (byDate[l.date] ??= []).push(e); });
   const hit = d => byDate[d].reduce((n, e) => n + (e.reps >= target.repsPerSet ? (e.sets || 1) : 0), 0) >= target.sets;
   const missedReps = d => byDate[d].some(e => e.reps < target.repsPerSet);
   let start = null, session = 0;
@@ -1596,8 +1716,10 @@ function targetStreak(key, target) {
   return { day: Math.round((new Date(end) - new Date(start)) / 86400000) + 1, session };
 }
 
-// A bump made after finishing today's target, waiting for tomorrow
+// A bump made after finishing today's target, waiting for tomorrow. `key` is a targets row key
+// (trackKey for exercises).
 function upcomingTarget(key, cur = getTarget(key)) {
+  if (!key) return null;
   const t = storedTarget(key, localDateKey(addDays(new Date(), 1)));
   return t && cur && (t.sets !== cur.sets || t.repsPerSet !== cur.repsPerSet) ? t : null;
 }
@@ -1613,18 +1735,19 @@ function saveTarget(key, t, effectiveDate) {
 
 // Before today's target is done: step today's target up/down. After: queue (or undo) tomorrow's bump.
 async function bumpTarget(key, dir) {
+  const tk = trackKey(key);
+  if (!tk || fixedTarget(key)) return;
   const cur = getTarget(key) || { sets: 1, repsPerSet: defaultReps(key) };
   const today = localDateKey(new Date());
-  if (fixedTarget(key)) return;
   const up = nextStep(cur, exerciseCap(key));
   if (dir > 0 && !up) return;
   if (todaySetsFor(key) >= cur.sets) {
     // dir < 0 undoes a queued bump by re-saving today's target for tomorrow
-    saveTarget(key, dir > 0 ? up : cur, localDateKey(addDays(new Date(), 1)));
+    saveTarget(tk, dir > 0 ? up : cur, localDateKey(addDays(new Date(), 1)));
   } else {
     const t = dir > 0 ? up : prevStep(cur);
     state[key].reps = String(t.repsPerSet);
-    saveTarget(key, t, today);
+    saveTarget(tk, t, today);
   }
   renderCards();
 }
@@ -1633,7 +1756,7 @@ async function bumpTarget(key, dir) {
 // reached at those reps, so one incomplete day can't lower it
 function lastSessionTarget(key) {
   const today = localDateKey(new Date());
-  const past = logs.filter(l => l.date !== today && l[key]?.sets != null && l[key]?.reps != null);
+  const past = logs.filter(l => l.date !== today && l[key]?.sets != null && l[key]?.reps != null && inTrack(key, l[key]));
   if (!past.length) return null;
 
   const lastDate = past.reduce((d, l) => l.date > d ? l.date : d, '');
@@ -1650,18 +1773,21 @@ function lastSessionTarget(key) {
 // Run only after a full fetch so targets made on other devices are already known.
 function seedMissingTargets() {
   const today = localDateKey(new Date());
+  prefillVariants(); // chin-ups seed the track planned for today
   ACTIVE_EXERCISES.forEach(({ key, fixed }) => {
-    if (fixed || storedTarget(key, today)) return;
+    const tk = trackKey(key);
+    if (fixed || !tk || storedTarget(tk, today)) return;
     const t = lastSessionTarget(key);
-    if (t) saveTarget(key, t, today);
+    if (t) saveTarget(tk, t, today);
   });
 }
 
 // ─── LOG VIEW ─────────────────────────────────────────────────────────────────
+// Sets today toward the current target (chin-ups: only the current track, so a test set doesn't count)
 function todaySetsFor(key) {
   const today = localDateKey(new Date());
   return logs.reduce((n, l) =>
-    n + (l.date === today && l[key].sets != null && l[key].reps != null ? l[key].sets : 0), 0);
+    n + (l.date === today && l[key].sets != null && l[key].reps != null && inTrack(key, l[key]) ? l[key].sets : 0), 0);
 }
 
 function lastEntry(key) {
@@ -1692,21 +1818,50 @@ function renderCards() {
   const container = document.getElementById('exerciseCards');
   let totalDone = 0, totalTarget = 0;
 
+  const today = localDateKey(new Date());
+  const chinOff = today >= CHINUP_PLAN_START && !chinupPlan(today);
   const rows = ACTIVE_EXERCISES.map(ex => {
     const done = todaySetsFor(ex.key);
     const target = getTarget(ex.key);
     const rest = restRemaining(ex.key);
     if (target) { totalTarget += target.sets; totalDone += Math.min(done, target.sets); }
-    const status = target && done >= target.sets ? 'done' : (rest > 0 ? 'rest' : 'ready');
-    const pending = ex.fixed ? null : upcomingTarget(ex.key);
+    const status = ex.key === 'chinup' && chinOff ? 'off'
+      : target && done >= target.sets ? 'done' : (rest > 0 ? 'rest' : 'ready');
+    const pending = ex.fixed ? null : upcomingTarget(trackKey(ex.key), target);
+    const need = bumpNeed(ex.key);
     const streak = !ex.fixed && target && targetStreak(ex.key, target), cap = exerciseCap(ex.key);
-    const offer = bumpOffer(target, pending, streak, BUMP_NEED, cap);
-    const maxed = maxedHint(target, pending, streak, BUMP_NEED, cap);
+    const offer = bumpOffer(target, pending, streak, need, cap);
+    const maxed = maxedHint(target, pending, streak, need, cap);
     return { ex, done, target, rest, status, pending, offer, maxed };
   });
 
+  // Unassisted chin-up test: due on its scheduled day (and until attempted); shown as done on the day it's logged
+  const testDue = chinupTestDue(today);
+  const testToday = chinupTests().find(l => l.date === today);
+  const testHtml = testDue
+    ? `<button class="ex-row" onclick="openChinupTest()">
+        <span class="ex-dot" style="background:${EXERCISES.find(e => e.key === 'chinup').color}"></span>
+        <span class="ex-row-main"><span class="ex-row-name">Chin-up test</span><span class="ex-row-sub">Unassisted · one max set, before assisted work${testDue < today ? ` · due since ${fmtDow(testDue)}` : ''}</span></span>
+        <span class="ex-row-states"><span class="ex-row-state ready">Ready</span><span class="bump-chip">Test</span></span>
+        <span class="ex-row-chev">›</span>
+      </button>` : '';
+  const testDoneHtml = !testDue && testToday
+    ? `<button class="ex-row done" onclick="openChinupTest()">
+        <span class="ex-dot" style="background:${EXERCISES.find(e => e.key === 'chinup').color}"></span>
+        <span class="ex-row-main"><span class="ex-row-name">Chin-up test</span></span>
+        <span class="ex-row-sub">${testToday.chinup.reps} rep${testToday.chinup.reps !== 1 ? 's' : ''} unassisted · next ${fmtDow(nextChinupTestDate(addDaysKey(today, 1)))} ${fmtDate(nextChinupTestDate(addDaysKey(today, 1)))}</span>
+        <span class="ex-row-check">✓</span>
+      </button>` : '';
+
   const rowHtml = ({ ex, done, target, rest, status, pending, offer, maxed }) => {
-    const v = state[ex.key].variant;
+    const v = variantLabel(ex.key, state[ex.key]);
+    if (status === 'off') {
+      return `<button class="ex-row done" data-key="${ex.key}" onclick="openLogSheet('${ex.key}')">
+          <span class="ex-dot" style="background:${ex.color}"></span>
+          <span class="ex-row-main"><span class="ex-row-name">${ex.label}</span></span>
+          <span class="ex-row-sub">Off${done ? ` · ${done} extra set${done !== 1 ? 's' : ''}` : ''} · ${h(nextChinupDay(today))} next</span>
+        </button>`;
+    }
     const chip = offer ? '<span class="bump-chip">↑ Bump</span>' : maxed ? '<span class="bump-chip">Maxed</span>' : '';
     const prs = prChipsHtml(todayPRs(ex.key));
     if (status === 'done') {
@@ -1735,11 +1890,13 @@ function renderCards() {
   };
 
   const order = { ready: 0, rest: 1, done: 2 };
-  const upNext = rows.filter(r => r.status !== 'done').sort((a, b) => order[a.status] - order[b.status] || a.rest - b.rest);
+  const upNext = rows.filter(r => !['done', 'off'].includes(r.status)).sort((a, b) => order[a.status] - order[b.status] || a.rest - b.rest);
   const done = rows.filter(r => r.status === 'done');
+  const off = rows.filter(r => r.status === 'off');
   container.innerHTML =
-    (upNext.length ? `<div class="section-lbl ex-group-lbl">Up next</div>${upNext.map(rowHtml).join('')}` : '') +
-    (done.length ? `<div class="section-lbl ex-group-lbl">Done</div>${done.map(rowHtml).join('')}` : '');
+    (upNext.length || testHtml ? `<div class="section-lbl ex-group-lbl">Up next</div>${testHtml}${upNext.map(rowHtml).join('')}` : '') +
+    (done.length || testDoneHtml ? `<div class="section-lbl ex-group-lbl">Done</div>${testDoneHtml}${done.map(rowHtml).join('')}` : '') +
+    (off.length ? `<div class="section-lbl ex-group-lbl">Rest day</div>${off.map(rowHtml).join('')}` : '');
 
   const setsToday = rows.reduce((n, r) => n + r.done, 0);
   document.getElementById('logSummaryNum').innerHTML = totalTarget
@@ -1752,14 +1909,14 @@ function renderCards() {
 }
 
 // ─── PERSONAL BESTS ───────────────────────────────────────────────────────────
-// Bests on one exercise + variant from days before `before`: the most reps in a set and the most
-// total reps in a day. Null with no history, so a first day on a variant quietly sets the baseline.
-function variantBests(key, variant, before) {
+// Bests on one exercise + track (see entryTrack) from days before `before`: the most reps in a set and
+// the most total reps in a day. Null with no history, so a first day on a track quietly sets the baseline.
+function variantBests(key, track, before) {
   let bestSet = 0;
   const days = {};
   logs.forEach(l => {
     const e = l[key];
-    if (e.reps == null || e.variant !== variant || l.date >= before) return;
+    if (e.reps == null || entryTrack(key, e) !== track || l.date >= before) return;
     bestSet = Math.max(bestSet, e.reps);
     days[l.date] = (days[l.date] || 0) + (e.sets || 1) * e.reps;
   });
@@ -1767,12 +1924,12 @@ function variantBests(key, variant, before) {
   return totals.length ? { bestSet, bestDay: Math.max(...totals) } : null;
 }
 
-// Today's best set and total reps on one variant
-function variantToday(key, variant) {
+// Today's best set and total reps on one track
+function variantToday(key, track) {
   const today = localDateKey(new Date());
   return logs.reduce((t, l) => {
     const e = l[key];
-    if (l.date !== today || e.reps == null || e.variant !== variant) return t;
+    if (l.date !== today || e.reps == null || entryTrack(key, e) !== track) return t;
     return { bestSet: Math.max(t.bestSet, e.reps), volume: t.volume + (e.sets || 1) * e.reps };
   }, { bestSet: 0, volume: 0 });
 }
@@ -1781,7 +1938,7 @@ function variantToday(key, variant) {
 function todayPRs(key) {
   const today = localDateKey(new Date());
   const pr = { rep: false, vol: false };
-  new Set(logs.filter(l => l.date === today && l[key].reps != null).map(l => l[key].variant)).forEach(v => {
+  new Set(logs.filter(l => l.date === today && l[key].reps != null).map(l => entryTrack(key, l[key]))).forEach(v => {
     const base = variantBests(key, v, today);
     if (!base) return;
     const t = variantToday(key, v);
@@ -1793,10 +1950,10 @@ function todayPRs(key) {
 
 // What logging `reps` × `sets` now would win. A rep max can fire again on a later set that beats
 // it; a volume max fires once a day, on the set that crosses the old best day.
-function prWins(key, variant, reps, sets) {
-  const base = variantBests(key, variant, localDateKey(new Date()));
+function prWins(key, track, reps, sets) {
+  const base = variantBests(key, track, localDateKey(new Date()));
   if (!base) return { rep: false, vol: false };
-  const t = variantToday(key, variant);
+  const t = variantToday(key, track);
   return {
     rep: reps > Math.max(base.bestSet, t.bestSet),
     vol: t.volume <= base.bestDay && t.volume + reps * sets > base.bestDay,
@@ -1809,11 +1966,11 @@ const prChipsHtml = pr =>
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Today's volume against the best day, with the set about to be logged striped on the end
-function renderVolumeBar(el, key, variant, pending) {
-  const base = variantBests(key, variant, localDateKey(new Date()));
+function renderVolumeBar(el, key, track, pending) {
+  const base = variantBests(key, track, localDateKey(new Date()));
   el.hidden = !base;
   if (!base) return;
-  const done = variantToday(key, variant).volume, total = done + pending;
+  const done = variantToday(key, track).volume, total = done + pending;
   const scale = Math.max(base.bestDay, total) * 1.15;
   const pct = n => `${Math.min(100, n / scale * 100)}%`;
   el.innerHTML = `
@@ -1908,6 +2065,7 @@ let sheetJustLogged = false; // between logging a set and the sheet closing: no 
 
 function openLogSheet(key) {
   sheetKey = key;
+  if (key === 'chinup') usePlannedChinup();
   state[key].reps = String(defaultReps(key));
   document.getElementById('sheetReps').classList.remove('pr');
   renderLogSheet();
@@ -1916,8 +2074,27 @@ function openLogSheet(key) {
 }
 
 function closeLogSheet() {
+  const key = sheetKey;
   sheetKey = null;
   document.getElementById('logSheetWrap').classList.remove('sheet-open');
+  // After a test or an off-plan version, chin-ups go back to today's planned version
+  if (key === 'chinup') { usePlannedChinup(); renderCards(); }
+}
+
+// The unassisted test: one max set of Full chin-ups, 0 allowed. Opens on the last test's reps.
+function openChinupTest() {
+  sheetKey = 'chinup';
+  state.chinup.variant = CHINUP_TEST_VARIANT;
+  state.chinup.reps = String(chinupTests()[0]?.chinup.reps ?? 0);
+  document.getElementById('sheetReps').classList.remove('pr');
+  renderLogSheet();
+  document.getElementById('logSheetWrap').classList.add('sheet-open');
+  document.getElementById('sheetLogBtn').focus({ preventScroll: true });
+}
+
+// Fewest reps a set can log: 0 only for a chin-up test, where no full rep is still a result
+function minReps(key) {
+  return key === 'chinup' && state.chinup.variant === CHINUP_TEST_VARIANT ? 0 : 1;
 }
 
 function renderLogSheet() {
@@ -1936,13 +2113,24 @@ function renderLogSheet() {
   if (last) parts.push(`last ${last[key].reps} reps, ${timeSinceLastSet(key)}`);
   document.getElementById('sheetSub').textContent = parts.join(' · ');
 
+  const targetEl = document.getElementById('sheetTarget');
+  const today = localDateKey(new Date());
   if (ex.fixed) {
-    const el = document.getElementById('sheetTarget');
-    el.classList.remove('bump');
-    el.innerHTML = `<span class="grow">Maintenance <b>${fmtTarget(target)}</b></span>`;
-  } else renderTargetRow(document.getElementById('sheetTarget'), {
-    target, pending: upcomingTarget(key), isDone: target && done >= target.sets,
-    streak: target && targetStreak(key, target), need: BUMP_NEED, cap: exerciseCap(key),
+    targetEl.classList.remove('bump');
+    targetEl.innerHTML = `<span class="grow">Maintenance <b>${fmtTarget(target)}</b></span>`;
+  } else if (key === 'chinup' && !trackKey(key)) {
+    // Full / Weighted: no ladder. Full on or after a test day is the test.
+    targetEl.classList.remove('bump');
+    const due = chinupTestDue(today), best = Math.max(0, ...chinupTests().map(l => l.chinup.reps));
+    targetEl.innerHTML = s.variant === CHINUP_TEST_VARIANT
+      ? `<span class="grow">${due ? 'Unassisted test · one max set' : `Next test <b>${fmtDow(nextChinupTestDate(addDaysKey(today, 1)))} ${fmtDate(nextChinupTestDate(addDaysKey(today, 1)))}</b>`}${chinupTests().length ? ` · best <b>${best}</b>` : ''}</span>`
+      : `<span class="grow">No target for ${h(s.variant)}</span>`;
+  } else if (key === 'chinup' && !target) {
+    targetEl.classList.remove('bump');
+    targetEl.innerHTML = `<span class="grow">Rest day · <b>${h(nextChinupDay(today))}</b> next</span>`;
+  } else renderTargetRow(targetEl, {
+    target, pending: upcomingTarget(trackKey(key), target), isDone: target && done >= target.sets,
+    streak: target && targetStreak(key, target), need: bumpNeed(key), cap: exerciseCap(key),
     bump: dir => `bumpTarget('${key}',${dir})`,
   });
 
@@ -1952,10 +2140,15 @@ function renderLogSheet() {
   document.getElementById('sheetVariants').innerHTML = ex.variants.map(v =>
     `<button class="pill${s.variant === v ? ' active' : ''}" onclick="setVariant('${key}','${esc(v)}')">${h(v)}</button>`
   ).join('');
-  renderVolumeBar(document.getElementById('sheetVol'), key, s.variant, sheetJustLogged ? 0 : reps * (num(s.sets) || 1));
+  const bandsEl = document.getElementById('sheetBands');
+  bandsEl.hidden = !(key === 'chinup' && s.variant === 'Band-Assisted');
+  bandsEl.innerHTML = bandsEl.hidden ? '' : CHINUP_BANDS.map(b =>
+    `<button class="pill band-pill${s.band === b.name ? ' active' : ''}" onclick="setBand('${b.name}')"><span class="dot" style="background:${b.color}"></span>${b.name} <small>${b.note}</small></button>`
+  ).join('');
+  renderVolumeBar(document.getElementById('sheetVol'), key, entryTrack(key, s), sheetJustLogged ? 0 : reps * (num(s.sets) || 1));
   document.getElementById('sheetReps').textContent = reps;
 
-  const start = Math.max(1, reps - 2);
+  const start = Math.max(minReps(key), reps - 2);
   document.getElementById('sheetQuick').innerHTML = [0, 1, 2, 3, 4].map(i => start + i).map(n =>
     `<button class="${n === reps ? 'active' : ''}" onclick="setReps(${n})">${n}</button>`
   ).join('');
@@ -2001,7 +2194,7 @@ function renderTargetRow(el, { target, pending, isDone, streak, need, cap, bump 
 }
 
 function setReps(n) {
-  state[sheetKey].reps = String(Math.max(1, n));
+  state[sheetKey].reps = String(Math.max(minReps(sheetKey), n));
   renderLogSheet();
 }
 
@@ -2011,6 +2204,15 @@ function stepReps(d) {
 
 function setVariant(key, variant) {
   state[key].variant = variant;
+  // Chin-up versions each have their own target, so start the reps from that one
+  if (key === 'chinup') state.chinup.reps = String(variant === CHINUP_TEST_VARIANT
+    ? (chinupTests()[0]?.chinup.reps ?? 0) : defaultReps(key));
+  renderCards();
+}
+
+function setBand(band) {
+  state.chinup.band = band;
+  state.chinup.reps = String(defaultReps('chinup'));
   renderCards();
 }
 
@@ -2034,7 +2236,7 @@ setInterval(() => {
 async function logExercise(key) {
   const s = state[key];
   const reps = num(s.reps);
-  if (!reps) return;
+  if (reps == null || reps < minReps(key)) return;
 
   abortLoad();
   const btn = document.getElementById('sheetLogBtn');
@@ -2048,8 +2250,10 @@ async function logExercise(key) {
     notes: '',
   };
   EXERCISES.forEach(ex => { log[ex.key] = { variant: '', sets: null, reps: null }; });
+  log.chinup.band = '';
   log[key] = { variant: s.variant, sets: num(s.sets) || 1, reps: reps };
-  const win = prWins(key, s.variant, reps, log[key].sets);
+  if (key === 'chinup') log.chinup.band = s.variant === 'Band-Assisted' ? s.band : '';
+  const win = prWins(key, entryTrack(key, log[key]), reps, log[key].sets);
 
   markPending(log);
   logs.unshift(log);
@@ -2207,7 +2411,8 @@ function workoutHistoryItems() {
       const g = byDate[log.date].exercises[ex.key];
       if (d.sets != null) g.totalSets += d.sets;
       if (d.sets != null && d.reps != null) g.totalReps += d.sets * d.reps;
-      if (d.variant) g.variant = d.variant;
+      // A day can mix versions (e.g. a chin-up test then assisted sets); list them oldest first
+      if (d.variant) g.variant = [...new Set([variantLabel(ex.key, d), ...g.variant.split(' + ').filter(Boolean)])].join(' + ');
     });
   });
 
@@ -2233,7 +2438,9 @@ function workoutHistoryItems() {
         .filter(ex => log[ex.key].sets != null)
         .map(ex => {
           const d = log[ex.key];
-          return `${ex.label} ${d.sets}×${d.reps}`;
+          const tag = ex.key === 'chinup' && d.variant === CHINUP_TEST_VARIANT ? ' test'
+            : ex.key === 'chinup' && d.variant === 'Band-Assisted' && d.band ? ` ${d.band}` : '';
+          return `${ex.label}${tag} ${d.sets}×${d.reps}`;
         });
       const desc = parts.join(' · ') || '—';
       return `<div class="hist-record">
@@ -2356,6 +2563,11 @@ function setProgressEx(key) {
   renderProgress();
 }
 
+function setProgressChinup(v) {
+  progressChinup = v;
+  renderFocus();
+}
+
 function setChartRange(range) {
   chartRange = range;
   document.querySelectorAll('#rangeStrip button').forEach(b => b.classList.toggle('active', b.dataset.range === range));
@@ -2370,23 +2582,29 @@ const VARIANT_MISSED_COLOR = '#45454c';
 
 function variantColor(ex, variant) {
   if (!variant) return VARIANT_MISSED_COLOR;
+  if (ex.key === 'chinup' && bandOf(variant)) return bandOf(variant).color;
   const idx = ex.variants.indexOf(variant);
   return VARIANT_PALETTE[(idx < 0 ? 0 : idx) % VARIANT_PALETTE.length];
 }
+
+// Chin-ups chart one version at a time, since the plan alternates them day to day
+const chinupShown = (ex, e) => ex.key !== 'chinup' || e.variant === progressChinup;
+// Run label: the band for assisted chin-ups, so each band shades as its own run
+const sessionLabel = (ex, e) => ex.key === 'chinup' && e.variant === 'Band-Assisted' && e.band ? e.band : e.variant;
 
 // Per-day totals for `ex` with from <= date <= to: sum sets×reps across all records per day
 function dailySessions(ex, from, to) {
   const byDate = {};
   logs
-    .filter(l => l.date >= from && l.date <= to && l[ex.key].sets != null && l[ex.key].reps != null)
+    .filter(l => l.date >= from && l.date <= to && l[ex.key].sets != null && l[ex.key].reps != null && chinupShown(ex, l[ex.key]))
     .forEach(l => {
       const d = l.date;
-      if (!byDate[d]) byDate[d] = { date: d, total: 0, sets: 0, maxReps: 0, mixed: false, variant: l[ex.key].variant };
+      if (!byDate[d]) byDate[d] = { date: d, total: 0, sets: 0, maxReps: 0, mixed: false, variant: sessionLabel(ex, l[ex.key]) };
       if (byDate[d].sets && byDate[d].maxReps !== l[ex.key].reps) byDate[d].mixed = true;
       byDate[d].total += l[ex.key].sets * l[ex.key].reps;
       byDate[d].sets += l[ex.key].sets;
       byDate[d].maxReps = Math.max(byDate[d].maxReps, l[ex.key].reps);
-      byDate[d].variant = l[ex.key].variant; // use most recent variant for label
+      byDate[d].variant = sessionLabel(ex, l[ex.key]); // use most recent variant for label
     });
   return byDate;
 }
@@ -2453,11 +2671,15 @@ function renderFocus() {
 
   const byDate = dailySessions(ex, cutoff, today);
   const sessions = Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date));
+  const isChin = ex.key === 'chinup';
+  const chinPills = isChin ? `<div class="variant-pills chin-pills">${[['Band-Assisted', 'Assisted'], ['Negative', 'Negatives'], [CHINUP_TEST_VARIANT, 'Tests']].map(([v, lbl]) =>
+    `<button class="pill${progressChinup === v ? ' active' : ''}" onclick="setProgressChinup('${v}')">${lbl}</button>`).join('')}</div>` : '';
+  const what = isChin ? `${ex.label} · ${progressChinup === CHINUP_TEST_VARIANT ? 'unassisted test' : CHINUP_PLAN_LABEL[progressChinup].toLowerCase()}` : ex.label;
 
   if (!sessions.length) {
-    body.innerHTML = `
-      <div class="focus-head"><div class="focus-lbl">${ex.label} · best reps per set</div></div>
-      <div class="chart-empty">No ${ex.label.toLowerCase()} logged in this range</div>`;
+    body.innerHTML = `${chinPills}
+      <div class="focus-head"><div class="focus-lbl">${what} · best reps per set</div></div>
+      <div class="chart-empty">No ${isChin ? what.split(' · ')[1] : ex.label.toLowerCase()} logged in this range</div>`;
     return;
   }
 
@@ -2498,10 +2720,10 @@ function renderFocus() {
     volumeSub = prior ? `${volume >= prior ? '▲' : '▼'} ${Math.abs(Math.round((volume - prior) / prior * 100))}% vs prior` : 'no prior data';
   }
 
-  body.innerHTML = `
+  body.innerHTML = `${chinPills}
     <div class="focus-head">
       <div>
-        <div class="focus-lbl">${ex.label} · best reps per set</div>
+        <div class="focus-lbl">${what} · best reps per set</div>
         <div class="focus-val"><b>${latest.maxReps}</b><span style="color:${variantColor(ex, latest.variant)}">${h(latest.variant)}</span></div>
       </div>
       <span class="focus-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}">${deltaText}</span>
@@ -3621,7 +3843,7 @@ function exportCSV() {
         log.date,
         time,
         ex.label,
-        d.variant || '',
+        variantLabel(ex.key, d),
         d.sets ?? '',
         d.reps ?? '',
         (d.sets != null && d.reps != null) ? d.sets * d.reps : '',
@@ -3709,6 +3931,7 @@ function localDateKey(d) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 function addDays(d, n) { const r = new Date(d); r.setDate(r.getDate() + n); return r; }
+function addDaysKey(ds, n) { return localDateKey(addDays(new Date(ds + 'T12:00:00'), n)); }
 function logKey(l) { return l.id || l.timestamp; }
 function fmtDate(ds) {
   const d = new Date(ds + 'T12:00:00');
