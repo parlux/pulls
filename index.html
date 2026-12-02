@@ -412,6 +412,42 @@
   .chart-wrap { position: relative; height: 160px; }
   .chart-empty { height: 80px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--muted); border: 1px dashed var(--border); border-radius: 6px; }
 
+  /* ─── CALF PROGRESS: block timeline ─── */
+  .cp-kpis { margin-bottom: 18px; }
+  .cp-tl { position: relative; padding-left: 20px; margin-bottom: 28px; }
+  .cp-tl::before { content: ''; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: var(--border); }
+  .cp-item { position: relative; margin-bottom: 12px; }
+  .cp-dot { position: absolute; left: -20px; top: 18px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); border: 2px solid var(--muted); }
+  .cp-item.now .cp-dot { background: var(--accent); border-color: var(--accent); }
+  .cp-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .cp-item.now .cp-card { border-color: var(--accent); }
+  .cp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+  .cp-title { font-family: var(--font-display); font-size: 24px; letter-spacing: .04em; line-height: 1; }
+  .cp-date { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .cp-adh { text-align: right; flex-shrink: 0; }
+  .cp-adh b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .cp-adh span { font-size: 10px; color: var(--muted); }
+  .cp-strip { display: flex; gap: 2px; margin-bottom: 10px; }
+  .cp-strip i { flex: 1; min-width: 0; max-width: 14px; height: 12px; border-radius: 3px; background: var(--surface2); box-sizing: border-box; }
+  .cp-strip i.ok { background: var(--green); }
+  .cp-strip i.part { background: #1f5a37; }
+  .cp-strip i.miss { background: #3a1715; border: 1px solid var(--accent2); }
+  .cp-strip i.pend { background: transparent; border: 1px dashed var(--muted); }
+  .cp-chg { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; padding: 7px 0; border-top: 1px solid var(--border); color: var(--muted); }
+  .cp-chg b { color: var(--text); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cp-up { color: var(--green); } .cp-down { color: var(--accent2); } .cp-muted { color: var(--muted); font-weight: 400; }
+  .cp-new { display: inline-block; font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 6px; margin-left: 4px; vertical-align: 1px; }
+  .cp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+  .cp-btn { min-height: 36px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: 600 12px var(--font-body); cursor: pointer; }
+  .cp-detail { margin-top: 10px; }
+  .cp-ex { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .cp-ex-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+  .cp-ex-name { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .cp-ex-val b { font-size: 30px; }
+  .cp-spark { display: block; width: 100%; height: 64px; }
+  .cp-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .cp-foot, .cp-small { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
   /* ─── CALF VIEW ─── */
   .calf-dayhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
   .calf-arrow {
@@ -2737,15 +2773,10 @@ function renderFocus() {
   charts = {};
   Object.keys(calfCharts).forEach(k => { calfCharts[k].destroy(); delete calfCharts[k]; });
 
-  // The calf iso hold chart has its own fixed A-day axis, so the range strip doesn't apply
+  // The calf block timeline covers whole blocks, so the range strip doesn't apply
   const isCalf = progressEx === CALF_PROGRESS_PILL.key;
   document.getElementById('rangeStrip').style.display = isCalf ? 'none' : '';
   if (isCalf) {
-    document.getElementById('progressBody').innerHTML = `
-      <div class="focus-head"><div class="focus-lbl">Seated single-leg raise · top weight per day (L)</div></div>
-      <div class="chart-block" id="calfSeatedChartBlock"></div>
-      <div class="focus-head"><div class="focus-lbl">Iso hold · best per A-day (Block 2)</div></div>
-      <div class="chart-block" id="calfChartBlock"></div>`;
     renderCalfChart();
     return;
   }
@@ -3669,155 +3700,223 @@ function renderCalfWeek() {
   }
 }
 
-function renderCalfChart() {
-  renderCalfSeatedChart();
-  if (calfCharts.trend) { calfCharts.trend.destroy(); delete calfCharts.trend; }
+// ─── CALF PROGRESS: block timeline ────────────────────────────────────────────
+// One card per physio block, newest first. Works from calfPlan(), so a new block only needs its plan.
+let calfOpenBlock = null; // block whose exercise cards are expanded
 
-  const isoEntries = calfLogs
-    .filter(l => (l.isoHoldLeft || []).length || (l.isoHoldRight || []).length)
-    .slice()
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  const block = document.getElementById('calfChartBlock');
-  if (!block) return; // only on Progress with the Calf pill selected
-  if (isoEntries.length === 0) {
-    block.innerHTML = '<div class="chart-empty">No iso hold entries yet</div>';
-    return;
-  }
-  if (!document.getElementById('calfChart')) {
-    block.innerHTML = '<div class="chart-wrap"><canvas id="calfChart"></canvas></div>';
-  }
-
-  // Fill every scheduled A-day between first entry and today so missed A-days show as gaps
-  const first = new Date(isoEntries[0].date + 'T00:00:00');
-  const last = new Date();
-  const byDate = {};
-  isoEntries.forEach(e => { byDate[e.date] = e; });
-  const best = arr => arr.length ? Math.max(...arr.map(s => s.seconds)) : null;
-
-  const pts = [];
-  for (let d = new Date(first); d <= last; d = addDays(d, 1)) {
-    const ds = localDateKey(d);
-    if (calfDayType(ds) !== 'A') continue;
-    const e = byDate[ds];
-    const left = e?.isoHoldLeft || [], right = e?.isoHoldRight || [];
-    pts.push({ date: ds, logged: !!e, left, right, bestLeft: best(left), bestRight: best(right) });
-  }
-
-  const side = (label, key, color) => ({
-    label,
-    data: pts.map(p => p[key]),
-    spanGaps: false,
-    borderColor: color,
-    backgroundColor: color + '20',
-    pointStyle: pts.map(p => p.logged ? 'circle' : 'crossRot'),
-    pointBackgroundColor: pts.map(p => p.logged ? color : VARIANT_MISSED_COLOR),
-    pointRadius: 4,
-    pointHoverRadius: 6,
-    borderWidth: 2,
-    fill: false,
-    tension: 0.3,
-  });
-
-  const ctx = document.getElementById('calfChart').getContext('2d');
-  calfCharts.trend = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: pts.map(p => fmtDate(p.date)),
-      datasets: [side('Left', 'bestLeft', '#5b8def'), side('Right', 'bestRight', '#e8a020')],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: true, labels: { color: '#9b98a0', boxWidth: 10, font: { size: 11 } } },
-        tooltip: {
-          backgroundColor: '#141416',
-          borderColor: '#2a2a30',
-          borderWidth: 1,
-          titleColor: '#e8e6e0',
-          bodyColor: '#9b98a0',
-          callbacks: {
-            label: item => {
-              const p = pts[item.dataIndex];
-              if (!p.logged) return 'Not logged';
-              const holds = item.datasetIndex === 0 ? p.left : p.right;
-              return `${item.dataset.label}: ${holds.length ? holds.map(fmtHold).join(', ') : '—'}`;
-            },
-          },
-        },
-      },
-      scales: {
-        x: {
-          ticks: { color: '#6b6870', font: { size: 10 }, maxTicksLimit: 7 },
-          grid: { color: '#1c1c20' },
-        },
-        y: {
-          min: 0, max: 30,
-          ticks: { color: '#6b6870', font: { size: 10 }, stepSize: 10, callback: v => v + 's' },
-          grid: { color: '#1c1c20' },
-        },
-      },
-    },
-  });
+function calfBlocks() {
+  const today = localDateKey(new Date());
+  const first = calfLogs.map(l => l.date).sort()[0];
+  const starts = [[1, first && first < CALF_BLOCK2_START ? first : null], [2, CALF_BLOCK2_START], [3, CALF_BLOCK3_START], [4, CALF_BLOCK4_START]]
+    .filter(([, s]) => s && s <= today);
+  return starts.map(([n, start], i) => {
+    const next = starts[i + 1];
+    return { n, start, end: next ? addDaysKey(next[1], -1) : today, current: !next };
+  }).reverse();
 }
 
-// Block 3 benchmark: heaviest left seated single-leg set each day, missed days shown as crosses
-function renderCalfSeatedChart() {
-  if (calfCharts.seated) { calfCharts.seated.destroy(); delete calfCharts.seated; }
-  const block = document.getElementById('calfSeatedChartBlock');
-  if (!block) return;
-  const byDate = {};
-  calfLogs.forEach(l => { if ((l.seatedSingleLeft || []).length) byDate[l.date] = l.seatedSingleLeft; });
-  const dates = Object.keys(byDate).sort();
-  if (!dates.length) {
-    block.innerHTML = '<div class="chart-empty">No seated single-leg raise entries yet</div>';
-    return;
-  }
-  block.innerHTML = '<div class="chart-wrap"><canvas id="calfSeatedChart"></canvas></div>';
+function calfBlockDays(b) {
+  const days = [];
+  for (let ds = b.start; ds <= b.end; ds = addDaysKey(ds, 1)) days.push(ds);
+  return days;
+}
 
-  const pts = [];
-  for (let d = new Date(dates[0] + 'T12:00:00'), today = localDateKey(new Date()); localDateKey(d) <= today; d = addDays(d, 1)) {
-    const ds = localDateKey(d), sets = byDate[ds];
-    // Today only shows once something's logged
-    if (!sets && ds === today) continue;
-    pts.push({ date: ds, sets, top: sets ? Math.max(...sets.map(s => s.weight || 0)) : null });
+const calfLogOn = ds => calfLogs.find(l => l.date === ds);
+
+// 'full' | 'part' | 'missed' | 'rest' | 'today' (nothing logged yet today)
+function calfDayStatus(ds) {
+  const plan = calfPlan(ds), log = calfLogOn(ds);
+  if (!plan.length) return 'rest';
+  let done = 0, total = 0;
+  plan.forEach(ex => ex.sides.forEach(s => { done += Math.min((log?.[s.key] || []).length, s.sets); total += s.sets; }));
+  return done >= total ? 'full' : done ? 'part' : ds === localDateKey(new Date()) ? 'today' : 'missed';
+}
+
+// Consecutive trained days back from today; rest days and an unstarted today don't break it
+function calfStreak() {
+  let n = 0;
+  for (let ds = localDateKey(new Date()); ; ds = addDaysKey(ds, -1)) {
+    const st = calfDayStatus(ds);
+    if (st === 'full' || st === 'part') n++;
+    else if (st !== 'rest' && st !== 'today') return n;
+    if (ds < (calfLogs.map(l => l.date).sort()[0] || ds)) return n;
   }
-  const color = '#5b8def';
-  calfCharts.seated = new Chart(document.getElementById('calfSeatedChart').getContext('2d'), {
-    type: 'line',
-    data: {
-      labels: pts.map(p => fmtDate(p.date)),
-      datasets: [{
-        label: 'Left', data: pts.map(p => p.top), spanGaps: false,
-        borderColor: color, backgroundColor: color + '20',
-        pointStyle: pts.map(p => p.sets ? 'circle' : 'crossRot'),
-        pointBackgroundColor: pts.map(p => p.sets ? color : VARIANT_MISSED_COLOR),
-        pointRadius: 4, pointHoverRadius: 6, borderWidth: 2, fill: false, tension: 0.3,
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: '#141416', borderColor: '#2a2a30', borderWidth: 1,
-          titleColor: '#e8e6e0', bodyColor: '#9b98a0',
-          callbacks: {
-            label: item => {
-              const p = pts[item.dataIndex];
-              return p.sets ? p.sets.map(s => `${s.reps}×${s.weight}kg`).join(', ') : 'Not logged';
-            },
-          },
-        },
-      },
-      scales: {
-        x: { ticks: { color: '#6b6870', font: { size: 10 }, maxTicksLimit: 7 }, grid: { color: '#1c1c20' } },
-        y: { beginAtZero: true, ticks: { color: '#6b6870', font: { size: 10 }, callback: v => v + ' kg' }, grid: { color: '#1c1c20' } },
-      },
-    },
-  });
+}
+
+// Every exercise prescribed during a block (A/B blocks have different days), latest definition wins
+function calfBlockExercises(b) {
+  const byId = new Map();
+  calfBlockDays(b).forEach(ds => calfPlan(ds).forEach(ex => byId.set(ex.id + ':' + ex.sides[0].key, ex)));
+  return [...byId.values()];
+}
+
+// How an exercise shows progress: a line for weight / seat height / untargeted holds, else days on target
+function calfMetric(ex) {
+  const side = ex.sides[0].short ? ` · ${ex.sides[0].short}` : '';
+  if (ex.kind === 'repsWeight') return { type: 'line', unit: 'kg', lbl: 'top set' + side, better: 1, keys: [ex.sides[0].key],
+    val: sets => Math.max(...sets.map(s => s.weight || 0)) };
+  if (ex.height) return { type: 'line', unit: 'cm', lbl: 'seat · lower is harder', better: -1, keys: ex.sides.map(s => s.key),
+    val: sets => { const hs = sets.map(s => s.height).filter(v => v != null); return hs.length ? Math.min(...hs) : null; } };
+  if (ex.kind === 'seconds' && !ex.sides[0].target) return { type: 'line', unit: 's', lbl: 'best hold' + side, better: 1, keys: [ex.sides[0].key],
+    val: sets => Math.max(...sets.map(s => s.seconds || 0)) };
+  return { type: 'hit' };
+}
+
+// [{date, v}] for a line metric, oldest first, up to `end`
+function calfSeries(m, end) {
+  return calfLogs.filter(l => l.date <= end).map(l => {
+    const sets = m.keys.flatMap(k => l[k] || []);
+    return sets.length ? { date: l.date, v: m.val(sets) } : null;
+  }).filter(p => p && p.v != null).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// Per prescribed day in the block: 'hit' (every side's sets at target), 'short', 'missed', or 'today'
+function calfHits(ex, b) {
+  return calfBlockDays(b).map(ds => {
+    const dayEx = calfPlan(ds).find(e => e.id === ex.id && e.sides[0].key === ex.sides[0].key);
+    if (!dayEx) return null;
+    const log = calfLogOn(ds);
+    const any = dayEx.sides.some(s => (log?.[s.key] || []).length);
+    const hit = dayEx.sides.every(s => {
+      const sets = log?.[s.key] || [];
+      return sets.filter(x => !s.target || (x.reps ?? x.seconds ?? 0) >= s.target).length >= s.sets;
+    });
+    return { date: ds, st: hit ? 'hit' : any ? 'short' : ds === localDateKey(new Date()) ? 'today' : 'missed' };
+  }).filter(Boolean);
+}
+
+function calfExSummary(ex, b, prevKeys) {
+  const m = calfMetric(ex);
+  const isNew = prevKeys && !ex.sides.some(s => prevKeys.has(s.key));
+  if (m.type === 'line') {
+    const inBlock = calfSeries(m, b.end).filter(p => p.date >= b.start);
+    const first = inBlock[0]?.v, last = inBlock[inBlock.length - 1]?.v;
+    const gain = first != null && last != null ? (last - first) * m.better : 0;
+    const value = first == null ? '—' : first === last ? `${last} ${m.unit}`
+      : `${first} <span class="${gain > 0 ? 'cp-up' : gain < 0 ? 'cp-down' : ''}">→ ${last} ${m.unit}</span>`;
+    const text = first == null ? 'not logged' : first === last ? `${last} ${m.unit}` : `${first} → ${last} ${m.unit}`;
+    return { ex, m, isNew, value, text, first, last, gain };
+  }
+  const days = calfHits(ex, b).filter(d => d.st !== 'today');
+  const hits = days.filter(d => d.st === 'hit').length;
+  const text = days.length ? `${hits}/${days.length} days on target` : 'not started';
+  return { ex, m, isNew, value: days.length ? `${hits}/${days.length} <span class="cp-muted">days</span>` : '—', text, hits, days: days.length };
+}
+
+const calfDose = ex => calfTargetsText(ex);
+const CALF_STRIP_CLS = { full: 'ok', hit: 'ok', part: 'part', short: 'part', missed: 'miss', rest: 'rest', today: 'pend' };
+const calfStrip = items => `<div class="cp-strip">${items.map(d =>
+  `<i class="${CALF_STRIP_CLS[d.st]}" title="${fmtDate(d.date)}"></i>`).join('')}</div>`;
+
+function calfSparkSvg(pts, b, better) {
+  const w = 300, hgt = 64, vs = pts.map(p => p.v);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (hi === lo) { lo -= 1; hi += 1; }
+  const n = Math.max(pts.length - 1, 1);
+  const X = i => 4 + i * (w - 8) / n, Y = v => hgt - 6 - (v - lo) / (hi - lo) * (hgt - 16);
+  // Mark where each later block started within the series
+  const marks = calfBlocks().filter(bl => bl.start > pts[0].date && bl.start <= b.end).map(bl => {
+    const i = pts.findIndex(p => p.date >= bl.start);
+    return i < 0 ? '' : `<line x1="${X(i)}" x2="${X(i)}" y1="0" y2="${hgt}" stroke="var(--border)" stroke-dasharray="2 3"/>
+      <text x="${X(i) + 3}" y="9" fill="var(--muted)" font-size="8" font-weight="700">B${bl.n}</text>`;
+  }).join('');
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
+  const last = pts[pts.length - 1];
+  return `<svg class="cp-spark" viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none">${marks}
+    <path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <circle cx="${X(pts.length - 1)}" cy="${Y(last.v)}" r="3.5" fill="var(--blue)"/></svg>
+    <div class="cp-axis"><span>${fmtDate(pts[0].date)} · ${pts[0].v}</span><span>${better < 0 ? 'lower is better' : ''}</span><span>${fmtDate(last.date)}</span></div>`;
+}
+
+function calfExCardHtml(sum, b) {
+  const { ex, m } = sum;
+  let head, delta, body;
+  if (m.type === 'line') {
+    const pts = calfSeries(m, b.end);
+    const from = pts.find(p => p.date >= b.start);
+    head = `<b>${sum.last ?? '—'}</b><span>${h(m.unit)} ${h(m.lbl)}</span>`;
+    const dv = sum.first != null ? Math.round((sum.last - sum.first) * 10) / 10 : 0;
+    delta = dv ? `<div class="focus-delta ${sum.gain > 0 ? 'up' : 'down'}">${dv > 0 ? '+' : ''}${dv} ${m.unit} this block</div>` : '';
+    body = pts.length > 1 ? calfSparkSvg(pts, b, m.better) : '<div class="cp-muted cp-small">Needs two days logged for a chart</div>';
+    if (from && pts[0].date < b.start) body += `<div class="cp-foot">Carried over from earlier blocks</div>`;
+  } else {
+    head = `<b>${h(calfDose(ex).replace(/(\d)s\b/g, '$1 sec'))}</b>`; // display font is all caps, so '10s' would read '10S'
+    delta = sum.days ? `<div class="focus-delta${sum.hits === sum.days ? ' up' : ''}">${sum.hits} of ${sum.days} days</div>` : '';
+    body = calfStrip(calfHits(ex, b)) + '<div class="cp-foot">Each square is a day: green = all sets at target</div>';
+  }
+  return `<div class="cp-ex"><div class="cp-ex-top"><div><div class="cp-ex-name">${h(ex.title)}${sum.isNew ? ' <span class="cp-new">New</span>' : ''}</div>
+    <div class="focus-val cp-ex-val">${head}</div></div>${delta}</div>${body}</div>`;
+}
+
+function calfBlockSummaries(b, prev) {
+  const prevKeys = prev ? new Set(calfBlockExercises(prev).flatMap(e => e.sides.map(s => s.key))) : null;
+  return calfBlockExercises(b).map(ex => calfExSummary(ex, b, prevKeys));
+}
+
+function calfBlockStats(b) {
+  const days = calfBlockDays(b).map(ds => ({ date: ds, st: calfDayStatus(ds) }));
+  const due = days.filter(d => d.st !== 'rest' && d.st !== 'today');
+  return { days, due: due.length, done: due.filter(d => d.st === 'full' || d.st === 'part').length, full: due.filter(d => d.st === 'full').length };
+}
+
+const fmtBlockDates = b => `${fmtDate(b.start)} → ${b.current ? 'now · day ' + (calfBlockDays(b).length) : fmtDate(b.end)}`;
+
+function calfProgressHtml() {
+  const blocks = calfBlocks();
+  if (!blocks.length) return '<div class="chart-empty">No calf rehab logged yet</div>';
+  const cur = calfBlockStats(blocks[0]);
+  const kpis = `<div class="kpis cp-kpis">
+      <div class="kpi"><span class="focus-lbl">Streak</span><b>${calfStreak()}</b><span>days in a row</span></div>
+      <div class="kpi"><span class="focus-lbl">Block ${blocks[0].n}</span><b>${cur.done}/${cur.due}</b><span>days done${cur.due ? ` · ${Math.round(100 * cur.done / cur.due)}%` : ''}</span></div>
+    </div>`;
+  const cards = blocks.map((b, i) => {
+    const st = i === 0 ? cur : calfBlockStats(b);
+    const sums = calfBlockSummaries(b, blocks[i + 1]);
+    const open = calfOpenBlock === b.n;
+    const rows = sums.map(s => `<div class="cp-chg"><span>${h(s.ex.title)}${s.isNew ? ' <span class="cp-new">New</span>' : ''}</span><b>${s.value}</b></div>`).join('');
+    return `<div class="cp-item${b.current ? ' now' : ''}"><div class="cp-dot"></div><div class="cp-card">
+      <div class="cp-head"><div><div class="cp-title">Block ${b.n}</div><div class="cp-date">${fmtBlockDates(b)}</div></div>
+        <div class="cp-adh"><b>${st.done}/${st.due}</b><span>days done</span></div></div>
+      ${calfStrip(st.days)}
+      ${rows}
+      ${open ? `<div class="cp-detail">${sums.map(s => calfExCardHtml(s, b)).join('')}</div>` : ''}
+      <div class="cp-actions">
+        <button class="cp-btn" onclick="toggleCalfBlock(${b.n})">${open ? 'Hide charts' : 'Exercise charts'}</button>
+        <button class="cp-btn" id="cpShare${b.n}" onclick="shareCalfBlock(${b.n})">Share for physio</button>
+      </div>
+    </div></div>`;
+  }).join('');
+  return kpis + `<div class="cp-tl">${cards}</div>`;
+}
+
+function toggleCalfBlock(n) {
+  calfOpenBlock = calfOpenBlock === n ? null : n;
+  renderCalfChart();
+}
+
+// Plain-text summary of a block to send or read out at a physio visit
+async function shareCalfBlock(n) {
+  const blocks = calfBlocks(), i = blocks.findIndex(b => b.n === n), b = blocks[i];
+  const st = calfBlockStats(b), sums = calfBlockSummaries(b, blocks[i + 1]);
+  const text = [
+    `Calf rehab: Block ${b.n} (${fmtBlockDates(b)})`,
+    `Days done: ${st.done}/${st.due} (all sets on ${st.full})`,
+    '',
+    ...sums.map(s => `• ${s.ex.title} (${calfDose(s.ex)})${s.isNew ? ' [new]' : ''}: ${s.text}`),
+  ].join('\n');
+  const btn = document.getElementById('cpShare' + n);
+  try {
+    if (navigator.share) { await navigator.share({ text }); return; }
+    await navigator.clipboard.writeText(text);
+    if (btn) btn.textContent = 'Copied ✓';
+  } catch (e) {
+    if (e?.name !== 'AbortError') prompt('Copy this summary:', text);
+  }
+}
+
+function renderCalfChart() {
+  const body = document.getElementById('progressBody');
+  if (progressEx === CALF_PROGRESS_PILL.key && body) body.innerHTML = calfProgressHtml();
 }
 
 const fmtHold = s => (s.pull || s.grip) ? `${s.seconds}s (${s.pull || s.grip})` : `${s.seconds}s`;

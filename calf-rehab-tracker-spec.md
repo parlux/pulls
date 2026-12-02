@@ -2,6 +2,19 @@
 
 Use this as the spec for a small tracking web page/app.
 
+## Progress → Calf
+
+A timeline of physio blocks, newest first, built from `calfPlan()`, so a new block needs no extra progress code.
+
+- At the top: the current streak (rest days and an unstarted today don't break it) and days done this block.
+- Each block card shows its dates, days done out of days due, and a strip with one square per day (green: all sets; dim green: some; red: missed; grey: rest). It then lists each exercise prescribed in the block, tagged **New** if none of its sides were in the previous block.
+  - **Weighted exercises:** first → latest top-set weight.
+  - **Sit to stand:** first → latest seat height (lower is better).
+  - **Holds with no target** (e.g. Block 2 iso hold): first → latest best hold.
+  - **Everything else:** days on target. A day is on target when every side has its prescribed sets at the target reps or seconds.
+- **Exercise charts** expands one card per exercise: a sparkline across its whole history up to the block's end, with later block starts marked, or the day-by-day target strip.
+- **Share for physio** opens the share sheet (or copies to the clipboard) with a plain-text summary of the block.
+
 ## Program — Block 4 (from Thu 2026-12-03)
 
 New physio program, done **every day** (no A/B split). The day tag shows "Daily".
