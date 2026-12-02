@@ -13,7 +13,11 @@ Bump the `CACHE` version in `sw.js` with every change to `index.html` so install
 
 ## Confirming the deploy
 
-`main` deploys to GitHub Pages (https://parlux.github.io/pulls/) through the "pages build and deployment" workflow, usually within about 30 s. After pushing to `main`, don't stop at "merged". Wait for the deploy of the merge commit and report it as live:
+`main` deploys to GitHub Pages (https://parlux.github.io/pulls/) through the "pages build and deployment" workflow, usually within about 30 s.
+
+Only check the deploy when the change touches what the app serves: `index.html`, `sw.js`, `manifest.webmanifest` or `icons/`. Changes only to docs, specs, `CLAUDE.md`, `.claude/` or `supabase/*.sql` don't affect the live app, so report them as merged and skip the deploy check.
+
+For app changes, after pushing to `main`, don't stop at "merged". Wait for the deploy of the merge commit and report it as live:
 
 ```
 gh api "repos/parlux/pulls/actions/runs?head_sha=<sha>" --jq '.workflow_runs[] | {name,status,conclusion}'
