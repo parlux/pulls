@@ -828,8 +828,13 @@ const CALF_REST_LOADED = 90;
 // Starting seat height for sit to stands until one is logged (a standard chair)
 const CALF_SEAT_DEFAULT_CM = 45;
 
+// Block 4 (physio program from 2026-12-02): six exercises every day, adds pogos and front-leg elevated raises
+const CALF_BLOCK4_START = '2026-12-02';
+// Short rest between the 10 s weight-shift holds
+const CALF_REST_HOLD = 30;
+
 function calfBlock(dateStr) {
-  return dateStr >= CALF_BLOCK3_START ? 3 : dateStr >= CALF_BLOCK2_START ? 2 : 1;
+  return dateStr >= CALF_BLOCK4_START ? 4 : dateStr >= CALF_BLOCK3_START ? 3 : dateStr >= CALF_BLOCK2_START ? 2 : 1;
 }
 
 function usesPull(dateStr) {
@@ -837,7 +842,7 @@ function usesPull(dateStr) {
 }
 
 function calfDayType(dateStr) {
-  if (calfBlock(dateStr) === 3) return 'D';
+  if (calfBlock(dateStr) >= 3) return 'D';
   return CALF_SCHEDULE[new Date(dateStr + 'T12:00:00').getDay()];
 }
 
@@ -1219,6 +1224,9 @@ function normalizeCalfRecord(r) {
     assistAvg: r.assist_avg ?? null,
     priorActivity: r.prior_activity || '',
     soreness: r.soreness || '',
+    pogo:             setsIn(r.pogo),
+    weightShiftHold:  setsIn(r.weight_shift_hold),
+    elevatedRaiseLeft: setsIn(r.elevated_raise_left),
     seatedSingleLeft: setsIn(r.seated_single_left),
     weightShift:      setsIn(r.weight_shift),
     sitToStandLeft:   setsIn(r.sit_to_stand_left),
@@ -1246,6 +1254,9 @@ function buildCalfFields(entry) {
     assist_avg: numOrNull(entry.assistAvg),
     prior_activity: entry.priorActivity || '',
     soreness: entry.soreness || '',
+    pogo:                setsOrNull(entry.pogo),
+    weight_shift_hold:   setsOrNull(entry.weightShiftHold),
+    elevated_raise_left: setsOrNull(entry.elevatedRaiseLeft),
     seated_single_left: setsOrNull(entry.seatedSingleLeft),
     weight_shift:       setsOrNull(entry.weightShift),
     sit_to_stand_left:  setsOrNull(entry.sitToStandLeft),
@@ -2911,7 +2922,8 @@ function renderFocus() {
 // ─── CALF RENDER ──────────────────────────────────────────────────────────────
 const CALF_SET_KEYS = ['heelRaiseLeft', 'heelRaiseRight', 'bigToeLeft', 'bigToeRight', 'seatedCalfRaise',
   'isoHoldLeft', 'isoHoldRight', 'bentKneeLeft', 'bentKneeRight',
-  'seatedSingleLeft', 'weightShift', 'sitToStandLeft', 'sitToStandRight', 'toePushupLeft'];
+  'seatedSingleLeft', 'weightShift', 'sitToStandLeft', 'sitToStandRight', 'toePushupLeft',
+  'pogo', 'weightShiftHold', 'elevatedRaiseLeft'];
 const CALF_REST_SECS = 60;
 const PRIOR_ACTIVITY_OPTIONS = ['Skated', 'Rode', 'Long walk', 'Nothing'];
 
@@ -2922,6 +2934,20 @@ function calfPlan(dateStr) {
   const scale = (prop, label, levels) => ({ prop, label, levels });
   const assist = scale('assist', 'Right-leg assist', ASSIST_LEVELS);
 
+  if (block === 4) return [
+    { id: 'pogo', title: 'Banded assisted double-leg pogos', sub: 'Jump as high as you can', kind: 'reps', rest: CALF_REST_LOADED,
+      sides: [{ key: 'pogo', short: '', label: '', sets: 2, target: 20 }] },
+    { id: 'seatedSingle', title: 'Seated single-leg calf raise', sub: 'Off a step · kettlebell on knee', kind: 'repsWeight', rest: CALF_REST_LOADED,
+      sides: [side('seatedSingleLeft', 'L', 3, 12)] },
+    { id: 'weightShiftHold', title: 'Double-leg calf raise, weight-shift holds', sub: 'Most weight on the left, heels high', kind: 'seconds', rest: CALF_REST_HOLD,
+      sides: [{ key: 'weightShiftHold', short: '', label: '', sets: 6, target: 10 }] },
+    { id: 'elevatedRaise', title: 'Front-leg elevated calf raise', sub: 'Right foot on bench · hands on wall', kind: 'reps', rest: CALF_REST_LOADED,
+      sides: [side('elevatedRaiseLeft', 'L', 3, 8)] },
+    { id: 'sitToStand', title: 'Single-leg sit to stand', sub: 'Each side', kind: 'reps', height: true, rest: CALF_REST_LOADED,
+      sides: [side('sitToStandLeft', 'L', 3, 8), side('sitToStandRight', 'R', 3, 8)] },
+    { id: 'toePushup', title: 'Big toe push-ups', sub: 'Left foot', kind: 'reps', rest: CALF_REST_SECS,
+      sides: [side('toePushupLeft', 'L', 3, 12)] },
+  ];
   if (block === 3) return [
     { id: 'seatedSingle', title: 'Seated single-leg calf raise', sub: 'Dumbbell on knee', kind: 'repsWeight', rest: CALF_REST_LOADED,
       sides: [side('seatedSingleLeft', 'L', 3, 10)] },
@@ -3795,10 +3821,16 @@ function renderCalfSetDetail(l) {
     const lStr = fmt(ihL), rStr = fmt(ihR);
     lines.push(`Iso hold${lStr ? ` — L: ${lStr}` : ''}${rStr ? `${lStr ? ' · ' : ' — '}R: ${rStr}` : ''}`);
   }
+  const pg = l.pogo || [];
+  if (pg.length) lines.push(`Banded pogos — ${pg.map(s => s.reps).join(', ')}`);
   const ss = l.seatedSingleLeft || [];
   if (ss.length) lines.push(`Seated single-leg calf raise — L: ${ss.map(s => `${s.reps}×${s.weight}kg`).join(', ')}`);
   const ws = l.weightShift || [];
   if (ws.length) lines.push(`Weight-shift calf raise — ${ws.map(s => s.reps).join(', ')}`);
+  const wh = l.weightShiftHold || [];
+  if (wh.length) lines.push(`Weight-shift holds — ${wh.map(s => s.seconds + 's').join(', ')}`);
+  const er = l.elevatedRaiseLeft || [];
+  if (er.length) lines.push(`Front-leg elevated calf raise — L: ${er.map(s => s.reps).join(', ')}`);
   const stL = l.sitToStandLeft || [], stR = l.sitToStandRight || [];
   if (stL.length || stR.length) {
     const fmt = arr => arr.map(s => s.height != null ? `${s.reps}@${s.height}cm` : `${s.reps}`).join(', ');
@@ -3974,6 +4006,9 @@ function exportCalfCSV() {
     pushRows(l, l.sitToStandLeft,   'Single-leg sit to stand', 'Left',  'reps', null, null);
     pushRows(l, l.sitToStandRight,  'Single-leg sit to stand', 'Right', 'reps', null, null);
     pushRows(l, l.toePushupLeft,    'Banded big toe push-ups', 'Left',  'reps', null, null);
+    pushRows(l, l.pogo,              'Banded assisted pogos', '',     'reps', null, null);
+    pushRows(l, l.weightShiftHold,   'Weight-shift hold',     '',     null, 'seconds', null);
+    pushRows(l, l.elevatedRaiseLeft, 'Front-leg elevated calf raise', 'Left', 'reps', null, null);
   });
 
   const csv = rows.map(row => row.map(csvField).join(',')).join('\r\n');

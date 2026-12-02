@@ -2,7 +2,24 @@
 
 Use this as the spec for a small tracking web page/app.
 
-## Program — Block 3 (from Mon 2026-11-23)
+## Program — Block 4 (from Wed 2026-12-02)
+
+New physio program, done **every day** (no A/B split). The day tag shows "Daily".
+
+| Exercise | Dose | Logged |
+|---|---|---|
+| Banded assisted double-leg pogos (jump as high as you can) | 2 × 20 | Both legs together — reps per set |
+| Seated single-leg calf raise off a step (kettlebell on knee) | 3 × 12 | Left only — reps + weight per set |
+| Standing double-leg calf raise, weight-shift holds (as much weight on the left as possible, heels as high as possible) | 6 × 10 s | Both legs together — seconds per hold (hold timer) |
+| Front-leg elevated calf raise (right foot on a bench taking some weight, left leg on the floor behind, hands on the wall) | 3 × 8 | Left only — reps per set |
+| Single-leg sit to stand | 3 × 8 each side | Left and Right — reps + seat height (cm) per set |
+| Big toe push-ups | 3 × 12 | Left only — reps per set |
+
+Rest timer: 90 s after pogos, seated raises, elevated raises and sit to stands; 30 s between the 10 s weight-shift holds; 60 s after toe push-ups.
+
+Seated raises, sit to stands and toe push-ups keep their Block 3 columns, so the Progress → Calf seated-raise chart carries straight on. New columns (create them with `supabase/calf_block4.sql`): `pogo` (`{reps}`), `weight_shift_hold` (`{seconds}`), `elevated_raise_left` (`{reps}`).
+
+## Program — Block 3 (2026-11-23 → 2026-12-01)
 
 New physio program, done **every day** (no A/B split, Sundays included). The day tag shows "Daily".
 
