@@ -40,9 +40,10 @@ Existing: a single `index.html` PWA in vanilla JS; Supabase Postgres through Pos
 | `lift` | text not null | Family, for "all squats": `squat`, `bench`, `press`, `deadlift`, `row`, `chin`, `accessory` |
 | `position` | int not null | Order within the session (exercise order, then set order) |
 | `kind` | text not null | `warmup`, `work`, `amrap` (`check` constraint) |
-| `weight_kg` | numeric(6,2) | Total load including the bar; for weighted bodyweight moves, the added load (0 = bodyweight) |
+| `weight_kg` | numeric(6,2) | Total load including the bar. Null for band-assisted sets. For bodyweight moves without a band, the added load (0 = bodyweight). |
+| `band` | text | Assistance band for chin-ups, using the app's existing names (`CHINUP_BANDS`: `Purple + Orange`, `Purple + Red`, `Purple`, `Orange`, `Red`). Null = no band. The band's weight is never calculated. |
 | `reps` | int | |
-| `seconds` | int | For timed or isometric sets (e.g. overcoming back squat) |
+| `seconds` | int | For timed or isometric sets. Overcoming back squat: one row per push, seconds only. |
 | `target_weight_kg`, `target_reps` | numeric(6,2), int | What the program asked for. Null for imports. Lets Claude spot overrides and missed reps. |
 | `note` | text not null default `''` | |
 | `timestamp`, `updated_at` | timestamptz | Set when logged |
@@ -55,7 +56,7 @@ One row per set across all programs:
 
 `program` (`heavy` / `easy` / `calf`) · `date` · `exercise` · `variant` · `side` (`L` / `R` / null) · `kind` · `set_no` · `reps` · `seconds` · `weight_kg` · `e1rm_kg` · `note`
 
-- **heavy:** straight from `heavy_sets`. `e1rm_kg = weight_kg × (1 + reps / 30)` (Epley) for `work` and `amrap` sets with 1–12 reps; null otherwise.
+- **heavy:** straight from `heavy_sets`, with `band` as `variant`. `e1rm_kg = weight_kg × (1 + reps / 30)` (Epley) for `work` and `amrap` sets with a weight and 1–12 reps; null otherwise, including band-assisted sets.
 - **easy:** unpivots `workouts` over the exercise keys (`chinup`, `pushup`, `deadbug`, `burpee`, `splitsquat`, `stepup`), one row per exercise per log at the granularity stored today. Band and ring height go into `variant`.
 - **calf:** unnests each jsonb set column of `calf_rehab` with its ordinal, with `side` taken from the `_left` / `_right` suffix.
 
@@ -117,7 +118,7 @@ function buildHeavySetFields(s) {
 - The Hevy import (`hevy-import`).
 - An exercise catalogue table. Exercise ids live in code (`heavy-program`); a table could come later if Claude needs labels.
 
-## Open questions
+## Resolved
 
-1. **Bodyweight chin-ups:** store the added load (0 = bodyweight), or bodyweight + added? I'm assuming added load, since the app doesn't track bodyweight.
-2. **Timed sets:** do the overcoming back squats need anything beyond `seconds` (pin height, number of reps)?
+1. **Chin-ups:** band-assisted, so they're recorded by band name with no weight. Bands come from the existing chin-up band list.
+2. **Overcoming back squats:** seconds per push is enough.
