@@ -25,7 +25,7 @@ Existing: a single `index.html` PWA in vanilla JS; Supabase Postgres through Pos
 | `started_at` / `finished_at` | timestamptz | `finished_at` null = in progress or abandoned |
 | `day` | text | `'A'` / `'B'`; null for imported sessions that can't be classified |
 | `program` | text | Program version id from `heavy-program`, e.g. `'gslp-v1'`; `'hevy'` for imports |
-| `note` | text not null default `''` | |
+| `note` | text not null default `''` | For imports: the Hevy workout title (`Day A/C` / `Day B`) |
 | `source` | text not null default `'app'` | `'app'` or `'hevy'` |
 | `timestamp`, `updated_at` | timestamptz | Same conventions as the other tables (the `updated_at` trigger drives incremental sync) |
 
@@ -43,6 +43,7 @@ Existing: a single `index.html` PWA in vanilla JS; Supabase Postgres through Pos
 | `weight_kg` | numeric(6,2) | Total load including the bar. Null for band-assisted sets. For bodyweight moves without a band, the added load (0 = bodyweight). |
 | `band` | text | Assistance band for chin-ups, using the app's existing names (`CHINUP_BANDS`: `Purple + Orange`, `Purple + Red`, `Purple`, `Orange`, `Red`). Null = no band. The band's weight is never calculated. |
 | `reps` | int | |
+| `height` | int | Bar height setting for bodyweight moves (inverted row), in whatever unit I use. Lower = harder. Null when not recorded. |
 | `seconds` | int | For timed or isometric sets. Overcoming back squat: one row per push, seconds only. |
 | `target_weight_kg`, `target_reps` | numeric(6,2), int | What the program asked for. Null for imports. Lets Claude spot overrides and missed reps. |
 | `note` | text not null default `''` | |
@@ -119,6 +120,8 @@ function buildHeavySetFields(s) {
 - An exercise catalogue table. Exercise ids live in code (`heavy-program`); a table could come later if Claude needs labels.
 
 ## Resolved
+
+0. **Inverted-row height (added 2026-12-03, with hevy-import):** a nullable `height` column, the same idea as the ring push-up height in easy strength.
 
 1. **Chin-ups:** band-assisted, so they're recorded by band name with no weight. Bands come from the existing chin-up band list.
 2. **Overcoming back squats:** seconds per push is enough.

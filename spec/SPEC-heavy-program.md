@@ -18,7 +18,7 @@ Three sessions a week. The rotation follows **session order, not weekdays**: the
 |---|---|
 | Lower | Squat, deadlift, squat, then repeat. The book's day A / B / C are positions 1, 2, 3. |
 | Upper | Bench and press alternate every session, separately from the lower track |
-| Pull | Tied to the upper lift: **rows with bench**, **chin-ups with seated press** |
+| Pull | Tied to the upper lift: **inverted rows with bench**, **chin-ups with seated press** |
 
 Session order: **upper → lower → pull**. The upper lift comes first, as the book says (Ch. 2 §2).
 
@@ -31,7 +31,7 @@ Session order: **upper → lower → pull**. The upper lift comes first, as the 
 | `box-squat` | lower | 2×5, 1×5+ | 1 kg | Main squat |
 | `deadlift` | lower | 1×5+ | 2 kg | Ch. 2 §3 |
 | `chin-up` | pull | 2×6–8 | band ladder | Band-assisted (`CHINUP_BANDS`), Ch. 4 §1 |
-| `row` | pull | 2×6–8 | 1 kg | Ch. 4 §1 |
+| `inverted-row` | pull | 2×6–8 | bar height | Bodyweight (what I actually do; Ch. 4 §1 gives 2×6–8 for rows) |
 
 The `5+` set is taken to failure (Ch. 2 §3).
 
@@ -44,7 +44,7 @@ For the 5+ lifts (bench, press, squat, deadlift):
 - The weight actually lifted counts, so an in-session weight change carries forward.
 
 For the 6–8 lifts (double progression, my own rule, since the book gives sets and reps only):
-- **Row:** both sets reach 8 → +1 kg. Otherwise the weight stays the same.
+- **Inverted row:** both sets reach 8 → lower the bar one setting (`height` − 1). Otherwise the height stays the same. The first app session asks for the current height, since Hevy didn't record it.
 - **Chin-up:** both sets reach 8 → the next lighter band in `CHINUP_BANDS`. Otherwise the band stays the same.
 
 **Starting point:** each lift's last logged working weight, from app or Hevy history, with the rules above applied. A lift with no history asks for a starting weight on its first session.
@@ -58,7 +58,6 @@ Rounded to the nearest loadable weight, and dropped if under the bar or the same
 | Box squat | assisted full-depth squats ×5 → overcoming back squats 3 × 6 s pushes → bar ×10 → 45% ×5 ×2 → 70% ×5 → 85% ×3 |
 | Bench, press | bar ×10 → 45% ×5 ×2 → 70% ×5 → 85% ×3 |
 | Deadlift | 50% ×5 → 70% ×5 → 85% ×3 |
-| Row | 50% ×5 |
 | Chin-up | none |
 
 ### Equipment
@@ -87,7 +86,7 @@ const HEAVY_PROGRAM = {
   tracks: {
     upper: ['bench', 'seated-press'],
     lower: ['box-squat', 'deadlift', 'box-squat'],
-    pull:  { bench: 'row', 'seated-press': 'chin-up' },   // follows the upper lift
+    pull:  { bench: 'inverted-row', 'seated-press': 'chin-up' },   // follows the upper lift
   },
   lifts: {
     'box-squat': { lift: 'squat', sets: '2x5,1x5+', incKg: 1, doubleOn10: false, warmup: 'squat' },
