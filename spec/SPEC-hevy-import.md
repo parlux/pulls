@@ -29,7 +29,7 @@ The Hevy **Export Workouts** CSV (`workout_data.csv`) has one row per set with t
 | Goblet Squat | `goblet-squat` | squat | Aug–Nov, mostly used as squat warm-ups (per my notes). Imported as `work` sets, with the notes kept. |
 | Deadlift (Barbell) | `deadlift` | deadlift | |
 | Chin Up (Assisted) | `chin-up` | chin | `weight_kg` and `band` are null: Hevy's assist numbers were made up. The Hevy value goes into `note` verbatim (e.g. `Hevy assist 30`) and isn't interpreted. |
-| Inverted Row | `inverted-row` | row | Bodyweight; `height` null |
+| Inverted Row | `inverted-row` | row | Ring rows at bodyweight; `ring_height_cm` null |
 
 An exercise not in this table makes the generator **stop with an error** rather than guess.
 

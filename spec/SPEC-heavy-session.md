@@ -1,6 +1,6 @@
 # Spec: heavy-session — V1
 
-Status: proposed · Map: [capability-map.md](capability-map.md) · Uses: [SPEC-heavy-program.md](SPEC-heavy-program.md), [SPEC-heavy-data.md](SPEC-heavy-data.md) · Mock-ups: https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (bottom section)
+Status: approved 2026-12-03 · Map: [capability-map.md](capability-map.md) · Uses: [SPEC-heavy-program.md](SPEC-heavy-program.md), [SPEC-heavy-data.md](SPEC-heavy-data.md) · Mock-ups: https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (bottom section)
 
 ## Objective
 
@@ -24,7 +24,7 @@ A **Heavy** card at the top of the current Today page: "Day: Seated press 14 · 
 **Current set panel:**
 - **Barbell sets:** weight, then a **plate diagram for one side** plus a text list (e.g. "Each side: 10 · 2.5 · 0.5"). If the weight can't be loaded, it says so and offers the nearest weight that can.
 - **Chin-ups:** band pills (`CHINUP_BANDS`), defaulting to the band I used last time.
-- **Inverted row:** the bar height, with a stepper; the first time it asks for the height.
+- **Inverted row (rings):** ring height in cm with a ±5 cm stepper, as for ring push-ups. The first time it asks for the height.
 - **Timed sets** (overcoming back squat): opens the existing full-screen **hold timer** (tap to start, tap to stop), which logs the seconds.
 
 **Log button:** one big button.
@@ -52,13 +52,13 @@ If the screen is left open, it keeps counting.
 | **Change weight** | Sets today's working weight for this lift. Warm-ups that haven't been done are recalculated. The weight actually lifted is what carries forward (per heavy-program). |
 | **Swap lift** | Pick an alternative in the same family: seated ↔ standing press, box ↔ back squat. The alternative uses its own history and target, and asks for a weight if it has none. |
 | **Skip** | Skip this set, or the rest of this exercise. Nothing is logged for skipped sets, and an untouched lift keeps its target for next time. |
-| **Edit a logged set** | Tap it to change the reps, weight, band or height, or to delete it. |
+| **Edit a logged set** | Tap it to change the reps, weight, band or ring height, or to delete it. |
 
 ## Finishing
 
 **Finish** sets `finished_at` and shows a summary: each lift's working sets, AMRAP reps, and what's next for each lift (the same calculation as Today's card). There's an optional session note.
 
-- **Leaving without finishing:** the session stays in progress. Reopening the app shows **Resume**. A session left open overnight auto-finishes on next launch, ending at its last logged set.
+- **Leaving without finishing:** the session stays in progress, and reopening the app shows **Resume**. After **1 hour with no set logged**, it finishes automatically, with `finished_at` set to the time of its last logged set. The check runs on launch and while the app is open.
 - **Discard:** deletes the session, and asks for confirmation first in the app.
 
 ## Screen
@@ -81,7 +81,7 @@ A Playwright script (scratchpad), at phone size, with Supabase mocked:
 ## Boundaries
 
 - **Always:** keep logging to one tap for planned sets; keep every action working offline.
-- **Ask first:** sounds, notifications or vibration; anything that changes logged history on its own other than the overnight auto-finish.
+- **Ask first:** sounds, notifications or vibration; anything that changes logged history on its own other than the 1-hour auto-finish.
 - **Never:** block logging on sync; lose an in-progress session on reload.
 
 ## Success criteria
@@ -99,7 +99,8 @@ A Playwright script (scratchpad), at phone size, with Supabase mocked:
 - A plate setup that changes per lift.
 - Editing past sessions outside the session screen (`stats` will cover history).
 
-## Open questions
+## Resolved (2026-12-03)
 
-1. **Overnight auto-finish:** is that right, or should an unfinished session just stay open until I finish it?
-2. **Warm-up logging:** one tap per warm-up set (as specced), or a single "warm-ups done" tap per lift?
+1. A session finishes automatically after 1 hour with no set logged.
+2. Warm-ups are logged with one tap per set.
+3. Inverted rows are done on rings, so they're tracked by ring height in cm (the same scale as ring push-ups).

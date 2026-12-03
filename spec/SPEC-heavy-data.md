@@ -43,7 +43,7 @@ Existing: a single `index.html` PWA in vanilla JS; Supabase Postgres through Pos
 | `weight_kg` | numeric(6,2) | Total load including the bar. Null for band-assisted sets. For bodyweight moves without a band, the added load (0 = bodyweight). |
 | `band` | text | Assistance band for chin-ups, using the app's existing names (`CHINUP_BANDS`: `Purple + Orange`, `Purple + Red`, `Purple`, `Orange`, `Red`). Null = no band. The band's weight is never calculated. |
 | `reps` | int | |
-| `height` | int | Bar height setting for bodyweight moves (inverted row), in whatever unit I use. Lower = harder. Null when not recorded. |
+| `ring_height_cm` | int | Ring height for ring inverted rows, in cm, using the same scale and 5 cm steps as easy strength's ring push-ups. Lower = harder. Null when not recorded. |
 | `seconds` | int | For timed or isometric sets. Overcoming back squat: one row per push, seconds only. |
 | `target_weight_kg`, `target_reps` | numeric(6,2), int | What the program asked for. Null for imports. Lets Claude spot overrides and missed reps. |
 | `note` | text not null default `''` | |
@@ -121,7 +121,7 @@ function buildHeavySetFields(s) {
 
 ## Resolved
 
-0. **Inverted-row height (added 2026-12-03, with hevy-import):** a nullable `height` column, the same idea as the ring push-up height in easy strength.
+0. **Inverted rows are done on rings (added 2026-12-03):** a nullable `ring_height_cm` column, the same scale as easy strength's ring push-ups.
 
 1. **Chin-ups:** band-assisted, so they're recorded by band name with no weight. Bands come from the existing chin-up band list.
 2. **Overcoming back squats:** seconds per push is enough.
