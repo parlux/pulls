@@ -41,7 +41,7 @@ Existing: a single `index.html` PWA in vanilla JS; Supabase Postgres through Pos
 | `position` | int not null | Order within the session (exercise order, then set order) |
 | `kind` | text not null | `warmup`, `work`, `amrap` (`check` constraint) |
 | `weight_kg` | numeric(6,2) | Total load including the bar. Null for band-assisted sets. For bodyweight moves without a band, the added load (0 = bodyweight). |
-| `band` | text | Assistance band for chin-ups, using the app's existing names (`CHINUP_BANDS`: `Purple + Orange`, `Purple + Red`, `Purple`, `Orange`, `Red`). Null = no band. The band's weight is never calculated. |
+| `band` | text | Assistance band for chin-ups, using the setups in `HEAVY_PROGRAM.bands`, most assist first: `Purple + Orange + Red`, `Purple + Orange`, `Purple + Red`, `Purple`, `Orange`, `Red`. Null = no band. The band's weight is never calculated. |
 | `reps` | int | |
 | `ring_height_cm` | int | Ring height for ring inverted rows, in cm, using the same scale and 5 cm steps as easy strength's ring push-ups. Lower = harder. Null when not recorded. |
 | `double_jump` | boolean | AMRAP sets only: whether the 10+ rep double jump was taken. Null = the program's default for that lift. Added by `supabase/heavy_double_jump.sql` (Task 7). |
