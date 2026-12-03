@@ -81,7 +81,7 @@ Change weight (warm-ups recalculated); swap (seated ↔ standing press, box ↔ 
 
 ### Checkpoint C: Hevy can be retired
 - [x] All session tests pass; you've reviewed the screenshots → merge
-- [ ] You do a real gym session in the app, and the logged rows check out in `training_log`
+- [x] You do a real gym session in the app, and the logged rows check out in `training_log` (2026-12-04)
 
 ## Phase 4: Today redesign (major: review before merging)
 
