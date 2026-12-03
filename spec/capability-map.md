@@ -17,5 +17,5 @@ Module specs live beside this file as `spec/SPEC-<module id>.md`.
 
 ## Deferred
 
-- **V2: Claude queries the data directly.** Connect the Supabase MCP connector, read-only and scoped to this project. It reads the V1 `training_log` view and column comments, so no app code is needed.
-- **V3: "Ask" inside Pulls.** A Supabase Edge Function holds the Claude API key and answers questions over `training_log`. This is the first server-side code, so it's a separate decision.
+- **V2: Claude queries the data directly.** Done 2026-12-03: a custom Supabase connector (`https://mcp.supabase.com/mcp?project_ref=einebidktyptvgltctfi&read_only=true`), read-only and scoped to this project. It reads the V1 `training_log` view and column comments; no app code.
+- ~~**V3: "Ask" inside Pulls.**~~ Cancelled 2026-12-03: asking Claude through the connector (V2) covers it, with no server-side code or API key in the app.
