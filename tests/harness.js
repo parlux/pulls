@@ -28,7 +28,7 @@ function serve(html) {
 async function openApp({ html, tables = {}, signedIn = true, viewport = { width: 390, height: 844 } } = {}) {
   const server = await serve(html);
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport, serviceWorkers: 'block', deviceScaleFactor: Number(process.env.SCALE) || 1 });
   const page = await context.newPage();
   const state = { online: true, requests: [], tables };
   page.on('dialog', d => d.dismiss());
@@ -43,6 +43,12 @@ async function openApp({ html, tables = {}, signedIn = true, viewport = { width:
       const offset = Number(url.searchParams.get('offset') || 0);
       const rows = offset ? [] : (state.tables[table] || []);
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+    }
+    // Upserts land in the mock tables, so a later fetch (e.g. after a reload) returns them
+    if (req.method() === 'POST') {
+      let rows = []; try { rows = [].concat(JSON.parse(req.postData() || '[]')); } catch (e) {}
+      const t = state.tables[table] = state.tables[table] || [];
+      rows.forEach(r => { const i = t.findIndex(x => x.id === r.id); if (i >= 0) t[i] = { ...t[i], ...r }; else t.push(r); });
     }
     return route.fulfill({ status: 201, body: '' });
   });

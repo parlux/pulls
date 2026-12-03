@@ -27,7 +27,7 @@ const tables = {
   check('chin-ups ask for a band (none recorded)', /Chin-ups Pick band 2×6–8 not recorded yet/i.test(text), text);
   check('sets shown as 2×5, 1×5+', text.includes('2×5, 1×5+'), text);
   check('last session date shown', /Last Wed 4 Nov/.test(text), text);
-  check('start is disabled until the session screen exists', await app.page.$eval('.heavy-start', b => b.disabled));
+  check('start is enabled', await app.page.$eval('.heavy-start', b => !b.disabled && /START/i.test(b.innerText)));
   // Move the failed bench to the earlier session and press to the later one, so bench is next
   await app.page.evaluate(() => {
     const A = '10000000-0000-4000-8000-000000000001', B = '10000000-0000-4000-8000-000000000002';

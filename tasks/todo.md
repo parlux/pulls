@@ -48,14 +48,14 @@ A card at the top of the current Today page showing the next session's lifts and
 - Files: `index.html`, `sw.js` · Deps: 4 · Size: XS
 
 ### Checkpoint B
-- [ ] You've confirmed the Today card matches your next GreySkull session
+- [x] You've confirmed the Today card matches your next GreySkull session
 
 ## Phase 3: Session (major: screenshots reviewed before merging)
 
 ### Task 6: Core session screen
 Start and resume; full-screen set list; log barbell warm-up and work sets with one tap (−/+ stepper); plate diagram; count-up rest timer (2:00 cue, 6:00 highlight); wake lock; session row on first set.
-- [ ] A session can be run to the AMRAP set using only the log button; every set is saved when logged
-- [ ] Reloading mid-session resumes on the same set; logging works offline
+- [x] A session can be run to the AMRAP set using only the log button; every set is saved when logged
+- [x] Reloading mid-session resumes on the same set; logging works offline
 - Verify: `node tests/session.test.js` (core flow, reload, offline) + screenshots
 - Files: `index.html`, `sw.js`, `tests/session.test.js` · Deps: 5 · Size: M
 
