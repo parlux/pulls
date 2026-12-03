@@ -33,6 +33,12 @@ async function openApp({ html, tables = {}, signedIn = true, viewport = { width:
   const state = { online: true, requests: [], tables };
   page.on('dialog', d => d.dismiss());
   await context.route(/cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  // Routes registered later win, so this one goes after the abort
+  // Chart.js: the real file when CHARTJS points at a local copy (for screenshots), else a stub that records each chart
+  if (process.env.CHARTJS) await context.route(/cdn\.jsdelivr\.net\/npm\/chart\.js/, r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(process.env.CHARTJS) }));
+  else await context.addInitScript(() => {
+    window.Chart = class { constructor(el, cfg) { this.canvas = el; this.config = cfg; this.data = cfg.data; this.options = cfg.options; } destroy() {} };
+  });
   await context.route(SB + '/**', async route => {
     const req = route.request();
     const url = new URL(req.url());

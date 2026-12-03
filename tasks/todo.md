@@ -111,19 +111,19 @@ Fixed order calf → heavy → easy strength; progress per line; the Heavy card 
 
 ### Task 13: Stats tab
 Two tabs (Today · Stats); Daily | Calf | Lift filter (remembered); existing Progress and History moved in unchanged; the "View progress" link is retargeted.
-- [ ] Everything from the old Progress and History tabs is reachable; the CSV exports work
+- [x] Everything from the old Progress and History tabs is reachable; the CSV exports work
 - Verify: `node tests/stats.test.js` + screenshots
 - Files: `index.html`, `sw.js`, `tests/stats.test.js` · Deps: D · Size: M
 
 ### Task 14: Lift charts
 e1RM line plus top working weight, reset marks and a headline; chin-ups and rows by reps, with band and ring-height changes marked; 1M/3M/6M/All.
-- [ ] e1RM matches hand-worked values (33 × 11 → 45.1 kg); continuous across the Hevy and app boundary
+- [x] e1RM matches hand-worked values (33 × 11 → 45.1 kg); continuous across the Hevy and app boundary
 - Verify: stats tests + screenshots
 - Files: `index.html`, `sw.js`, `tests/stats.test.js` · Deps: 13 · Size: S
 
 ### Task 15: Lift history and CSV
 Session cards with working sets, warm-ups folded, tap to expand; Lift CSV with one row per set.
-- [ ] The CSV row count equals the synced `heavy_sets`
+- [x] The CSV row count equals the synced `heavy_sets`
 - Verify: stats tests + screenshots
 - Files: `index.html`, `sw.js`, `tests/stats.test.js` · Deps: 13 · Size: S
 

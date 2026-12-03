@@ -483,6 +483,23 @@
     border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; margin-right: 6px;
   }
   .hist-kind.calf { color: var(--accent); border-color: var(--accent); }
+  .hist-kind.lift { color: var(--green); border-color: var(--green); }
+  .seg.stats-filter { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stats-hist-title { margin-top: 26px; }
+  .lift-hist > summary { list-style: none; cursor: pointer; }
+  .lift-hist > summary::-webkit-details-marker { display: none; }
+  .lift-hist .hist-ex { grid-template-columns: 96px 1fr; }
+  .lift-hist-title { font-weight: 700; margin: -4px 0 8px; }
+  .lift-hist-note { font-size: 12px; color: var(--muted); font-style: italic; margin-top: 8px; }
+  .lift-hist-more { font-size: 11px; color: var(--muted); margin-top: 8px; }
+  .lift-hist-more span { color: var(--accent); }
+  .lift-hist[open] .lift-hist-more span { display: none; }
+  .lift-hist .hist-record span:last-child { font-variant-numeric: tabular-nums; }
+  .lift-headline { font-size: 13px; color: var(--muted); margin: -4px 0 10px; }
+  .lift-legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin: 0 0 14px; }
+  .lift-legend span::before { content: ''; display: inline-block; width: 14px; height: 0; margin-right: 5px; vertical-align: middle; border-top: 2px solid #e8a020; }
+  .lift-legend .w::before { border-top: 1.5px dashed #85828a; }
+  .lift-legend .r::before { width: 0; border: 5px solid transparent; border-top: 7px solid #d63a2f; border-bottom: 0; }
   .page-head { display: flex; align-items: center; gap: 8px; margin: -6px 0 14px -8px; font-family: var(--font-display); font-size: 22px; letter-spacing: 1.5px; }
   .page-back { width: 40px; height: 40px; border: none; background: none; color: var(--text); font-size: 30px; line-height: 1; cursor: pointer; }
   .program-page[hidden], #todayHome[hidden] { display: none; }
@@ -950,21 +967,15 @@
   </div>
 </div>
 
-<!-- ─── HISTORY VIEW ─── -->
-<div class="view" id="viewHistory">
+<!-- ─── STATS VIEW: Progress and History, filtered by program ─── -->
+<div class="view" id="viewStats">
   <div class="container">
-    <div class="section-title">
-      <span>HISTORY</span>
-      <span class="export-btns" id="historyExport"></span>
+    <div class="seg stats-filter" id="statsFilter">
+      <button data-f="daily" onclick="setStatsFilter('daily')">Daily</button>
+      <button data-f="calf" onclick="setStatsFilter('calf')">Calf</button>
+      <button data-f="lift" onclick="setStatsFilter('lift')">Lift</button>
     </div>
-    <div class="variant-pills hist-filter" id="historyFilter"></div>
-    <div class="history-list" id="historyList"></div>
-  </div>
-</div>
-
-<!-- ─── PROGRESS VIEW ─── -->
-<div class="view" id="viewProgress">
-  <div class="container">
+    <div id="statsProgress">
     <div id="rankCard"></div>
     <div class="variant-pills ex-pills" id="exPills"></div>
     <div class="seg" id="rangeStrip">
@@ -974,6 +985,14 @@
       <button data-range="all" onclick="setChartRange('all')">All</button>
     </div>
     <div id="progressBody"></div>
+    </div>
+    <div id="liftProgress" hidden></div>
+    <div class="section-title stats-hist-title">
+      <span>HISTORY</span>
+      <span class="export-btns" id="historyExport"></span>
+    </div>
+    <div class="variant-pills hist-filter" id="historyFilter"></div>
+    <div class="history-list" id="historyList"></div>
   </div>
 </div>
 
@@ -993,13 +1012,9 @@
     <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>
     Today
   </button>
-  <button class="tab-btn" id="tabProgress" onclick="showView('Progress')">
+  <button class="tab-btn" id="tabStats" onclick="showView('Stats')">
     <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-    Progress
-  </button>
-  <button class="tab-btn" id="tabHistory" onclick="showView('History')">
-    <svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-    History
+    Stats
   </button>
 </div>
 
@@ -1351,7 +1366,12 @@ let chartRange = '1m';
 let progressEx = 'chinup';
 let progressChinup = 'Band-Assisted'; // which chin-up version Progress charts
 const CALF_PROGRESS_PILL = { key: 'calf', label: 'Calf', color: '#5b8def' };
-let historyFilter = 'all'; // 'all' | 'workouts' | 'calf'
+let historyFilter = 'workouts'; // 'all' | 'workouts' | 'calf' | 'lift', from the Stats filter
+const STATS_FILTER_KEY = 'pulls_stats_filter_v1';
+const STATS_FILTERS = ['daily', 'calf', 'lift'];
+let statsFilter = (() => { try { const f = localStorage.getItem(STATS_FILTER_KEY); return STATS_FILTERS.includes(f) ? f : 'daily'; } catch (e) { return 'daily'; } })();
+let statsHistAll = false; // History shows every program
+let dailyEx = progressEx;  // the Daily filter's exercise, kept while Calf is shown
 let calfLogs = [];
 let targets = []; // { id, exercise, sets, reps, effectiveDate, timestamp }, newest first
 let checkins = []; // { id, habit, date, note, timestamp }, newest first; a row means done that day
@@ -3209,7 +3229,7 @@ function renderAll(background) {
   if (!background || calfDaySetOn !== localDateKey(new Date())) renderCalfForm();
   renderCalfWeek();
   renderHistory();
-  if (document.getElementById('viewProgress').classList.contains('active')) renderProgress();
+  if (document.getElementById('viewStats').classList.contains('active')) renderProgress();
 
   const overlay = document.getElementById('loadingOverlay');
   if (overlay) {
@@ -3225,7 +3245,7 @@ function showView(name, fromTab) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('view' + name).classList.add('active');
   document.getElementById('tab' + name).classList.add('active');
-  if (name === 'Progress') renderProgress();
+  if (name === 'Stats') { renderProgress(); renderHistory(); }
 }
 
 // ─── TARGET ───────────────────────────────────────────────────────────────────
@@ -3987,7 +4007,7 @@ function applyVariantEdit(variant) {
   pushPending();
   renderCards();
   renderHistory();
-  if (document.getElementById('viewProgress').classList.contains('active')) renderProgress();
+  if (document.getElementById('viewStats').classList.contains('active')) renderProgress();
 }
 
 // ─── DELETE ───────────────────────────────────────────────────────────────────
@@ -4004,30 +4024,35 @@ async function deleteEntry(key) {
 }
 
 // ─── HISTORY RENDER ───────────────────────────────────────────────────────────
-const HISTORY_FILTERS = [['all', 'All'], ['workouts', 'Workouts'], ['calf', 'Calf']];
+// History follows the Stats filter, with All for every program in one list
+const HISTORY_FOR = { daily: ['workouts', 'Daily'], calf: ['calf', 'Calf'], lift: ['lift', 'Lift'] };
 
-function setHistoryFilter(f) {
-  historyFilter = f;
+function setHistoryAll(on) {
+  statsHistAll = on;
   renderHistory();
 }
 
 // Workouts and calf sessions in one list, newest day first (in that order within a day)
 function renderHistory() {
-  document.getElementById('historyFilter').innerHTML = HISTORY_FILTERS.map(([key, label]) =>
-    `<button class="pill${key === historyFilter ? ' active' : ''}" onclick="setHistoryFilter('${key}')">${label}</button>`).join('');
+  const [mine, mineLabel] = HISTORY_FOR[statsFilter];
+  historyFilter = statsHistAll ? 'all' : mine;
+  document.getElementById('historyFilter').innerHTML = [[false, mineLabel], [true, 'All']].map(([all, label]) =>
+    `<button class="pill${all === statsHistAll ? ' active' : ''}" onclick="setHistoryAll(${all})">${label}</button>`).join('');
   document.getElementById('historyExport').innerHTML = {
-    all: `<button class="export-btn" onclick="exportCSV()">Workouts CSV</button><button class="export-btn" onclick="exportCalfCSV()">Calf CSV</button>`,
+    all: `<button class="export-btn" onclick="exportCSV()">Workouts CSV</button><button class="export-btn" onclick="exportCalfCSV()">Calf CSV</button><button class="export-btn" onclick="exportLiftCSV()">Lift CSV</button>`,
     workouts: `<button class="export-btn" onclick="exportCSV()">Export CSV</button>`,
     calf: `<button class="export-btn" onclick="exportCalfCSV()">Export CSV</button>`,
+    lift: `<button class="export-btn" onclick="exportLiftCSV()">Lift CSV</button>`,
   }[historyFilter];
 
   const items = [
     ...(['all', 'workouts'].includes(historyFilter) ? workoutHistoryItems().map(x => ({ ...x, order: 0 })) : []),
     ...(['all', 'calf'].includes(historyFilter) ? calfHistoryItems().map(x => ({ ...x, order: 1 })) : []),
+    ...(['all', 'lift'].includes(historyFilter) ? liftHistoryItems().map(x => ({ ...x, order: 2 })) : []),
   ];
   items.sort((a, b) => b.date.localeCompare(a.date) || a.order - b.order);
 
-  const empty = { all: 'NO LOGS YET', workouts: 'NO WORKOUTS YET', calf: 'NO CALF LOGS YET'}[historyFilter];
+  const empty = { all: 'NO LOGS YET', workouts: 'NO WORKOUTS YET', calf: 'NO CALF LOGS YET', lift: 'NO LIFT SESSIONS YET' }[historyFilter];
   document.getElementById('historyList').innerHTML = items.length
     ? items.map(x => x.html).join('')
     : `<div class="empty"><strong>${empty}</strong>Log your first set on the Today tab.</div>`;
@@ -4036,7 +4061,7 @@ function renderHistory() {
 function histHead(date, kind) {
   return `<div class="hist-head">
       <span class="hist-date">${fmtDate(date)}</span>
-      <span class="hist-dow"><span class="hist-kind${kind === 'Calf' ? ' calf' : ''}">${kind}</span>${fmtDow(date)}</span>
+      <span class="hist-dow"><span class="hist-kind${kind === 'Calf' ? ' calf' : kind === 'Lift' ? ' lift' : ''}">${kind}</span>${fmtDow(date)}</span>
     </div>`;
 }
 
@@ -4186,14 +4211,38 @@ function renderRankCard() {
     </div>`;
 }
 
+function setStatsFilter(f) {
+  statsFilter = f;
+  try { localStorage.setItem(STATS_FILTER_KEY, f); } catch (e) {}
+  renderProgress();
+  renderHistory();
+}
+
+// Progress for the Stats filter: Daily (rank, exercise charts), Calf (block timeline) or Lift
 function renderProgress() {
-  renderRankCard();
-  renderExPills();
+  document.querySelectorAll('#statsFilter button').forEach(b => b.classList.toggle('active', b.dataset.f === statsFilter));
+  const lift = statsFilter === 'lift', calf = statsFilter === 'calf';
+  document.getElementById('statsProgress').hidden = lift;
+  document.getElementById('liftProgress').hidden = !lift;
+  if (lift) {
+    Object.values(charts).forEach(c => c && c.destroy());
+    charts = {};
+    renderLiftProgress();
+    return;
+  }
+  if (liftChart) { liftChart.destroy(); liftChart = null; }
+  progressEx = calf ? CALF_PROGRESS_PILL.key : dailyEx;
+  document.getElementById('rankCard').style.display = calf ? 'none' : '';
+  document.getElementById('exPills').style.display = calf ? 'none' : '';
+  if (!calf) {
+    renderRankCard();
+    renderExPills();
+  }
   renderFocus();
 }
 
 function renderExPills() {
-  document.getElementById('exPills').innerHTML = [...ACTIVE_EXERCISES, CALF_PROGRESS_PILL].map(ex => `
+  document.getElementById('exPills').innerHTML = ACTIVE_EXERCISES.map(ex => `
     <button class="pill${ex.key === progressEx ? ' active' : ''}" onclick="setProgressEx('${ex.key}')">
       <span class="dot" style="background:${ex.color}"></span>${ex.label}
     </button>`).join('');
@@ -4203,13 +4252,16 @@ function renderExPills() {
 function openProgressFor(key) {
   if (!key) return;
   closeLogSheet();
-  progressEx = key;
-  showView('Progress');
+  dailyEx = key;
+  statsFilter = 'daily';
+  try { localStorage.setItem(STATS_FILTER_KEY, 'daily'); } catch (e) {}
+  showView('Stats');
   window.scrollTo(0, 0);
 }
 
 function setProgressEx(key) {
-  progressEx = key;
+  if (key === CALF_PROGRESS_PILL.key) return setStatsFilter('calf');
+  dailyEx = key;
   renderProgress();
 }
 
@@ -4508,6 +4560,207 @@ function renderFocus() {
       },
     },
   });
+}
+
+// ─── LIFT STATS ───────────────────────────────────────────────────────────────
+// e1RM per session (liftStats, shared with the session screen) for barbell lifts; best reps for chin-ups and rows
+const LIFT_ORDER = ['box-squat', 'deadlift', 'bench', 'seated-press', 'back-squat', 'standing-press', 'goblet-squat', 'chin-up', 'inverted-row'];
+const LIFT_RANGES = [['1m', '1M', 30], ['3m', '3M', 91], ['6m', '6M', 182], ['all', 'All', null]];
+let liftEx = null, liftRange = '3m', liftChart = null;
+
+const heavyLabel = ex => HEAVY_PROGRAM.lifts[ex]?.label || HEAVY_PROGRAM.squatPrep.find(w => w.exercise === ex)?.label
+  || ex.replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());
+// Day numbers keep the x axis true to time
+const dayNum = ds => Math.round(Date.parse(ds + 'T00:00:00Z') / 864e5);
+const dayKey = n => new Date(n * 864e5).toISOString().slice(0, 10);
+
+// Exercises with work sets: the program's order first, then anything else from the import
+function liftExercises() {
+  const have = new Set(heavySets.filter(s => s.kind !== 'warmup').map(s => s.exercise));
+  return [...LIFT_ORDER.filter(x => have.has(x)), ...[...have].filter(x => !LIFT_ORDER.includes(x)).sort()];
+}
+
+function setLiftEx(ex) {
+  liftEx = ex;
+  renderLiftProgress();
+  const a = document.querySelector('#liftPills .active');
+  if (a) a.parentElement.scrollLeft = a.offsetLeft - 20;
+}
+function setLiftRange(r) { liftRange = r; renderLiftProgress(); }
+
+function renderLiftProgress() {
+  const el = document.getElementById('liftProgress');
+  if (liftChart) { liftChart.destroy(); liftChart = null; }
+  const exs = liftExercises();
+  if (!exs.length) { el.innerHTML = '<div class="chart-empty">No lifts logged yet</div>'; return; }
+  if (!exs.includes(liftEx)) liftEx = exs[0];
+  const pills = `<div class="variant-pills ex-pills" id="liftPills">${exs.map(ex =>
+    `<button class="pill${ex === liftEx ? ' active' : ''}" onclick="setLiftEx('${ex}')">${h(heavyLabel(ex))}</button>`).join('')}</div>`;
+  const strip = `<div class="seg" id="liftRangeStrip">${LIFT_RANGES.map(([k, lbl]) =>
+    `<button data-range="${k}" class="${k === liftRange ? 'active' : ''}" onclick="setLiftRange('${k}')">${lbl}</button>`).join('')}</div>`;
+
+  const st = liftStats(liftEx, heavyHistory(heavySessions, heavySets));
+  const days = LIFT_RANGES.find(r => r[0] === liftRange)[2];
+  const today = localDateKey(new Date());
+  const from = days ? localDateKey(addDays(new Date(), -(days - 1))) : '';
+  const pts = st.sessions.filter(s => s.date >= from).reverse();
+  const label = heavyLabel(liftEx);
+  const rangeLbl = LIFT_RANGES.find(r => r[0] === liftRange)[1];
+  const barbell = st.sessions.some(s => s.e1rm != null);
+  if (!pts.length) {
+    el.innerHTML = `${pills}${strip}<div class="focus-head"><div class="focus-lbl">${h(label)}${barbell ? ' · e1RM' : ' · best reps'}</div></div>
+      <div class="chart-empty">No ${h(label.toLowerCase())} in this range</div>`;
+    return;
+  }
+  const x0 = days ? dayNum(from) : dayNum(pts[0].date), x1 = dayNum(today);
+  const tooltip = { backgroundColor: '#141416', borderColor: '#2a2a30', borderWidth: 1, titleColor: '#e8e6e0', bodyColor: '#9b98a0', displayColors: false };
+  const xScale = { type: 'linear', min: x0 - 1, max: x1 + 1, grid: { display: false },
+    ticks: { color: '#6b6870', font: { size: 10 }, maxTicksLimit: 4, maxRotation: 0, callback: v => fmtDate(dayKey(Math.round(v))) } };
+  const yTicks = { color: '#6b6870', font: { size: 10 }, maxTicksLimit: 5 };
+  const latest = pts[pts.length - 1], first = pts[0];
+  const last = pts.length - 1;
+
+  if (barbell) {
+    const ep = pts.filter(p => p.e1rm != null);
+    const d = ep.length > 1 ? Math.round((ep[ep.length - 1].e1rm - ep[0].e1rm) * 10) / 10 : null;
+    const reset = p => p.outcome?.kind === 'reset';
+    el.innerHTML = `${pills}${strip}
+      <div class="focus-head">
+        <div><div class="focus-lbl">${h(label)} · e1RM</div>
+          <div class="focus-val"><b>${fmtKg(latest.e1rm)}</b><span>kg</span></div></div>
+        <span class="focus-delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d == null ? '1 session' : `${d > 0 ? '+' : ''}${fmtKg(d)} kg over ${rangeLbl}`}</span>
+      </div>
+      <div class="lift-headline" id="liftHeadline">e1RM ${fmtKg(latest.e1rm)} kg · best ${fmtKg(st.bestE1rm.value)}${d == null ? '' : ` · ${d > 0 ? '+' : ''}${fmtKg(d)} kg over ${rangeLbl}`}</div>
+      <div class="focus-chart"><canvas id="liftChart"></canvas></div>
+      <div class="lift-legend"><span class="e">e1RM</span><span class="w">Top weight</span>${pts.some(reset) ? '<span class="r">Reset</span>' : ''}</div>
+      <div class="kpis">
+        <div class="kpi"><span class="focus-lbl">Best e1RM</span><b>${fmtKg(st.bestE1rm.value)}</b><span>kg · ${fmtDate(st.bestE1rm.date)}</span></div>
+        <div class="kpi"><span class="focus-lbl">Heaviest</span><b>${fmtKg(st.heaviest.value)}</b><span>kg · ${fmtDate(st.heaviest.date)}</span></div>
+        <div class="kpi"><span class="focus-lbl">Last session</span><b>${fmtKg(latest.topKg)}</b><span>${h(hsSetsText(latest.sets))}${latest.boxHeightCm != null ? ` · ${latest.boxHeightCm} cm box` : ''}</span></div>
+        <div class="kpi"><span class="focus-lbl">Sessions</span><b>${pts.length}</b><span>${liftRange === 'all' ? 'all time' : `in ${rangeLbl}`}</span></div>
+      </div>`;
+    const kgs = pts.flatMap(p => [p.e1rm, p.topKg]).filter(v => v != null);
+    liftChart = new Chart(document.getElementById('liftChart'), {
+      type: 'line',
+      data: { datasets: [{
+        data: pts.map(p => ({ x: dayNum(p.date), y: p.e1rm })),
+        borderColor: '#e8a020', borderWidth: 2.2, tension: 0.2, spanGaps: true,
+        pointStyle: pts.map(p => reset(p) ? 'triangle' : 'circle'),
+        rotation: pts.map(p => reset(p) ? 180 : 0),
+        pointBackgroundColor: pts.map(p => reset(p) ? '#d63a2f' : '#e8a020'),
+        pointBorderColor: pts.map((p, i) => i === last ? '#0c0c0e' : reset(p) ? '#d63a2f' : '#e8a020'),
+        pointBorderWidth: pts.map((_, i) => i === last ? 2 : 1),
+        pointRadius: pts.map((p, i) => i === last ? 5 : reset(p) ? 4 : pts.length > 40 ? 0 : 2.5),
+        pointHoverRadius: 6,
+      }, {
+        data: pts.map(p => ({ x: dayNum(p.date), y: p.topKg })),
+        borderColor: '#85828a88', borderWidth: 1.4, borderDash: [4, 3], tension: 0.2, pointRadius: 0, pointHoverRadius: 3, spanGaps: true,
+      }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, parsing: true,
+        plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: {
+          title: items => fmtDate(pts[items[0].dataIndex].date),
+          label: item => {
+            const p = pts[item.dataIndex];
+            return item.datasetIndex === 0 ? `e1RM ${fmtKg(p.e1rm)} kg${reset(p) ? ' · missed, reset' : ''}` : `${hsSetsText(p.sets)}`;
+          },
+        } } },
+        scales: {
+          x: xScale,
+          y: { suggestedMin: Math.floor(Math.min(...kgs) - 2), suggestedMax: Math.ceil(Math.max(...kgs) + 2), ticks: yTicks,
+            afterFit: sc => { sc.width = 30; }, grid: { color: '#1c1c20' }, border: { display: false } },
+        },
+      },
+    });
+    return;
+  }
+
+  // Chin-ups and rows: best set's reps per session, shaded by band or ring height
+  const best = p => p.sets.reduce((b, s) => (s.reps ?? 0) > (b?.reps ?? -1) ? s : b, null);
+  const loadOf = s => s.ringHeightCm != null ? `${s.ringHeightCm} cm` : s.band ? s.band : liftEx === 'chin-up' ? 'No band' : '';
+  const colorOf = s => s.ringHeightCm != null ? RING_SHADES[Math.abs(Math.round((RING_START_CM - s.ringHeightCm) / HEAVY_PROGRAM.ringStepCm)) % RING_SHADES.length]
+    : s.band ? (CHINUP_BANDS.find(x => x.name === s.band)?.color || '#f07ac0') : '#85828a';
+  const rows = pts.map(p => { const b = best(p); return { date: p.date, x: dayNum(p.date), reps: b?.reps ?? null, load: loadOf(b || {}), color: colorOf(b || {}), sets: p.sets }; });
+  const runs = [];
+  rows.forEach(r => {
+    const run = runs[runs.length - 1];
+    if (run && run.variant === r.load) run.end = r.x;
+    else runs.push({ variant: r.load || '—', color: r.color, start: r.x, end: r.x });
+  });
+  const lr = rows[last], d = rows.length > 1 ? lr.reps - rows[0].reps : null;
+  const changes = runs.length - 1;
+  el.innerHTML = `${pills}${strip}
+    <div class="focus-head">
+      <div><div class="focus-lbl">${h(label)} · best reps</div>
+        <div class="focus-val"><b>${lr.reps ?? '–'}</b><span style="color:${lr.color}">${h(lr.load)}</span></div></div>
+      <span class="focus-delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d == null ? '1 session' : d === 0 ? `No change over ${rangeLbl}` : `${d > 0 ? '▲' : '▼'} ${Math.abs(d)} over ${rangeLbl}`}</span>
+    </div>
+    <div class="focus-chart"><canvas id="liftChart"></canvas></div>
+    <div class="kpis">
+      <div class="kpi"><span class="focus-lbl">Last session</span><b>${lr.reps ?? '–'}</b><span>${h(hsSetsText(lr.sets))}</span></div>
+      <div class="kpi"><span class="focus-lbl">${liftEx === 'chin-up' ? 'Band changes' : 'Height changes'}</span><b>${changes}</b><span>in ${rangeLbl === 'All' ? 'all time' : rangeLbl}</span></div>
+    </div>`;
+  liftChart = new Chart(document.getElementById('liftChart'), {
+    type: 'line',
+    data: { datasets: [{
+      data: rows.map(r => ({ x: r.x, y: r.reps })),
+      borderColor: '#9b98a0', borderWidth: 2, tension: 0.2, spanGaps: true,
+      pointBackgroundColor: rows.map(r => r.color), pointBorderColor: rows.map((r, i) => i === last ? '#0c0c0e' : r.color),
+      pointBorderWidth: rows.map((_, i) => i === last ? 2 : 1), pointRadius: rows.map((_, i) => i === last ? 5 : 3), pointHoverRadius: 6,
+    }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, variantBands: { runs }, tooltip: { ...tooltip, callbacks: {
+        title: items => fmtDate(rows[items[0].dataIndex].date),
+        label: item => hsSetsText(rows[item.dataIndex].sets),
+      } } },
+      scales: {
+        x: xScale,
+        y: { min: 0, suggestedMax: Math.max(...rows.map(r => r.reps ?? 0)) + 1, ticks: { ...yTicks, precision: 0 },
+          afterFit: sc => { sc.width = 30; }, grid: { color: '#1c1c20' }, border: { display: false } },
+      },
+    },
+    plugins: [variantBandsPlugin],
+  });
+}
+
+// One card per session, newest first: working sets per lift, warm-ups folded away; tap for every set
+function liftHistoryItems() {
+  const kindTxt = { warmup: 'Warm-up', work: 'Work', amrap: 'Last set' };
+  return heavyHistory(heavySessions, heavySets).slice(0, 150).map(({ session, sets }) => {
+    const hevy = session.source === 'hevy';
+    const title = hevy ? (session.note || 'Hevy')
+      : { squat: 'Squat day', deadlift: 'Deadlift day' }[session.day] || (session.day ? `Day ${session.day}` : 'Session');
+    const note = hevy ? '' : session.note;
+    const exs = [...new Set(sets.filter(s => s.kind !== 'warmup').map(s => s.exercise))];
+    const warm = sets.filter(s => s.kind === 'warmup').length;
+    const lines = exs.map(ex => `<div class="hist-ex"><span class="hist-ex-name">${h(heavyLabel(ex))}</span>
+      <span class="hist-ex-vol">${h(hsSetsText(workSets(sets, ex)))}</span></div>`).join('');
+    const all = sets.map(s => `<div class="hist-record"><span>${h(heavyLabel(s.exercise))} · ${kindTxt[s.kind] || s.kind}</span><span>${h(hsSetsText([s]))}</span></div>`).join('');
+    return { date: session.date, html: `<details class="hist-item lift-hist"><summary>
+      ${histHead(session.date, 'Lift')}
+      <div class="lift-hist-title">${h(title)}${!session.finishedAt && session.source === 'app' ? ' · in progress' : ''}</div>
+      <div class="hist-exercises">${lines || '<span style="color:var(--muted);font-size:12px">Only warm-ups</span>'}</div>
+      ${note ? `<div class="lift-hist-note">${h(note)}</div>` : ''}
+      <div class="lift-hist-more">${warm ? `${warm} warm-up set${warm === 1 ? '' : 's'} · ` : ''}<span>Show all sets</span></div>
+    </summary><div class="hist-records">${all}</div></details>` };
+  });
+}
+
+// One row per set, in heavy_sets' columns
+function exportLiftCSV() {
+  const key = s => `${s.date} ${s.timestamp || ''} ${String(s.position ?? 0).padStart(5, '0')}`;
+  const list = heavySets.slice().sort((a, b) => key(a).localeCompare(key(b))).map(s => ({ id: s.id, ...buildHeavySetFields(s) }));
+  const cols = list.length ? Object.keys(list[0]) : ['id'];
+  const csv = [cols, ...list.map(r => cols.map(c => r[c] ?? ''))].map(row => row.map(csvField).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `pulls-lift-${localDateKey(new Date())}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 // ─── CALF RENDER ──────────────────────────────────────────────────────────────
