@@ -55,7 +55,9 @@ Every column of both tables gets a `comment on column` in plain English.
 
 One row per set across all programs:
 
-`program` (`heavy` / `easy` / `calf`) · `date` · `exercise` · `variant` · `side` (`L` / `R` / null) · `kind` · `set_no` · `reps` · `seconds` · `weight_kg` · `e1rm_kg` · `note`
+`program` (`heavy` / `easy` / `calf`) · `date` · `logged_at` · `exercise` · `variant` · `side` (`L` / `R` / null) · `kind` · `set_no` · `reps` · `seconds` · `weight_kg` · `height_cm` · `e1rm_kg` · `note`
+
+(`logged_at` and `height_cm` were added during Task 1. `height_cm` holds the ring height, or the calf sit-to-stand seat height.)
 
 - **heavy:** straight from `heavy_sets`, with `band` as `variant`. `e1rm_kg = weight_kg × (1 + reps / 30)` (Epley) for `work` and `amrap` sets with a weight and 1–12 reps; null otherwise, including band-assisted sets.
 - **easy:** unpivots `workouts` over the exercise keys (`chinup`, `pushup`, `deadbug`, `burpee`, `splitsquat`, `stepup`), one row per exercise per log at the granularity stored today. Band and ring height go into `variant`.
