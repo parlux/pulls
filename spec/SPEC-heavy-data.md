@@ -1,6 +1,6 @@
 # Spec: heavy-data — V1
 
-Status: proposed · Map: [capability-map.md](capability-map.md)
+Status: approved 2026-12-03 · Map: [capability-map.md](capability-map.md)
 
 ## Objective
 

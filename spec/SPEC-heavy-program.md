@@ -1,6 +1,6 @@
 # Spec: heavy-program — V1
 
-Status: proposed · Map: [capability-map.md](capability-map.md) · Data: [SPEC-heavy-data.md](SPEC-heavy-data.md)
+Status: approved 2026-12-03 · Map: [capability-map.md](capability-map.md) · Data: [SPEC-heavy-data.md](SPEC-heavy-data.md)
 
 Reference: *Greyskull LP, 3rd edition* (Johnny Pain, 2017). The chapter and section citations below point to it. The book isn't committed, since it's copyrighted.
 
