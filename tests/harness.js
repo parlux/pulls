@@ -69,9 +69,9 @@ async function openApp({ html, tables = {}, signedIn = true, viewport = { width:
   };
 }
 
-// Makes today a calf off day, so heavy is Up next and its full card shows (tests that are about heavy)
+// Makes today a calf off day and a lifting day, so heavy is Up next and its full card shows (tests that are about heavy)
 async function heavyFirst(page) {
-  await page.evaluate(() => { calfPlan = () => []; renderToday(); });
+  await page.evaluate(() => { calfPlan = () => []; HEAVY_PROGRAM.liftDays = [0, 1, 2, 3, 4, 5, 6]; renderToday(); });
   await page.waitForSelector('.heavy-card');
 }
 

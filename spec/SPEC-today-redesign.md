@@ -21,7 +21,7 @@ Done         ● (finished programs, dimmed)
 ```
 
 - **Fixed order:** **calf → heavy (on lifting days) → easy strength**. *Up next* is the first program in that order that isn't done today. The others go under *Also today* in the same order, and finished ones go to *Done*.
-- **Heavy is due** when the last finished heavy session was before today. Heavy shows every day it's due; there's no weekday schedule (per heavy-program). On a day with a finished session it's in *Done*. If I don't want to lift today, it just sits in *Also today*.
+- **Heavy is due** on a lifting day (`HEAVY_PROGRAM.liftDays`, Mon/Wed/Fri) until a session is finished that day, then it's in *Done*. On other days it sits at the bottom under *Not today* ("Next Fri · …"), still tappable, because sessions move around with scheduling. A session in progress always shows. Which lifts come next still follows the order of past sessions, not the weekday. (Changed 2026-12-03: it was every day.)
 - **Tapping a program:**
   - Calf and easy strength open their existing content on a **program page**: the current calf day head, week strip, exercise cards, and notes; or the easy-strength exercise cards and the "sets today" summary. A back arrow returns to Today.
   - Heavy opens the `heavy-session` screen.

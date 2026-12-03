@@ -480,6 +480,9 @@
   .today-line.done { background: transparent; border-style: dashed; min-height: 48px; }
   .today-line.done .today-line-name { color: var(--muted); }
   .today-line.done .today-line-dot { background: var(--green); border-color: var(--green); }
+  .today-line.later { background: transparent; border-style: dashed; min-height: 48px; }
+  .today-line.later .today-line-name { color: var(--muted); }
+  .today-line.later .today-line-dot { border-style: dashed; }
   .today-all-done { font-family: var(--font-display); font-size: 24px; letter-spacing: 1.5px; color: var(--green); text-align: center; padding: 18px 0 8px; }
 
   /* ─── PROGRESS VIEW ─── */
@@ -1705,6 +1708,7 @@ const HEAVY_PROGRAM = {
   id: 'gslp-v1',
   barKg: 8,
   platesPerSide: [20, 10, 5, 5, 2.5, 1.5, 0.5, 0.5], // what's owned, per side
+  liftDays: [1, 3, 5],                               // Mon, Wed, Fri (0 = Sun): when Today shows heavy as due
   upper: ['bench', 'seated-press'],                  // alternate every session
   lowerCycle: ['box-squat', 'deadlift', 'box-squat'], // squat, deadlift, squat, repeat
   pullFor: { bench: 'inverted-row', press: 'chin-up' }, // pull lift follows the upper lift's family
@@ -1899,7 +1903,12 @@ function heavyCardInfo() {
   const last = heavyHistory(heavySessions.filter(r => r.id !== active?.id), heavySets)[0]?.session;
   const today = localDateKey(new Date());
   const doneToday = !active && heavySessions.some(r => r.date === today && r.finishedAt && (r.source === 'app' || heavySets.some(x => x.sessionId === r.id)));
-  return { active, next, last, today, doneToday, day: next.lifts[1].family === 'deadlift' ? 'Deadlift day' : 'Squat day' };
+  // Not a lifting day: heavy waits at the bottom of Today (still tappable, so a session can move days)
+  const isLiftDay = ds => HEAVY_PROGRAM.liftDays.includes(new Date(ds + 'T12:00:00').getDay());
+  let nextDay = null;
+  if (!active && !doneToday && !isLiftDay(today)) for (let i = 1; i <= 7 && !nextDay; i++) { const d = addDaysKey(today, i); if (isLiftDay(d)) nextDay = d; }
+  return { active, next, last, today, doneToday, notToday: !active && !doneToday && !isLiftDay(today), nextDay,
+    day: next.lifts[1].family === 'deadlift' ? 'Deadlift day' : 'Squat day' };
 }
 
 function heavyCardHtml(info) {
@@ -1989,8 +1998,9 @@ function renderToday() {
           <div class="up-main">${h(calf.left[0].title)} <span>${calfSets(calf.left[0])}</span></div>
           <div class="up-sub">${calf.done} of ${calf.plan.length} exercises done${calf.left.length > 1 ? ` · then ${calf.left.length - 1} more` : ''}</div>
           <button class="heavy-start" onclick="openProgramPage('calf')">${calf.done ? 'CONTINUE' : 'START'}</button></div>` },
-    { key: 'heavy', name: `Heavy · ${heavy.day}`, done: heavy.doneToday, open: 'openHeavySession()',
-      line: heavy.doneToday ? 'Done today ✓' : heavy.active ? `In progress · ${hsTotals(hsPlan()).all - hsTotals(hsPlan()).left} sets done` : heavy.next.lifts.map(shortLift).map(h).join(' · '),
+    { key: 'heavy', name: `Heavy · ${heavy.day}`, done: heavy.doneToday, later: heavy.notToday, open: 'openHeavySession()',
+      line: heavy.notToday ? `Next ${heavy.nextDay ? fmtDow(heavy.nextDay).slice(0, 3) : 'lifting day'} · ${heavy.next.lifts.map(shortLift).map(h).join(' · ')}`
+        : heavy.doneToday ? 'Done today ✓' : heavy.active ? `In progress · ${hsTotals(hsPlan()).all - hsTotals(hsPlan()).left} sets done` : heavy.next.lifts.map(shortLift).map(h).join(' · '),
       big: () => heavyCardHtml(heavy) },
     { key: 'easy', name: 'Easy strength', done: easy.finished, open: "openProgramPage('easy')",
       line: `${easy.done} of ${easy.target} sets${easy.next ? ` · next ${easy.next.label}` : easy.finished ? ' ✓' : ''}`,
@@ -2000,14 +2010,15 @@ function renderToday() {
           <div class="up-sub">${easy.done} of ${easy.target} sets today</div>
           <button class="heavy-start" onclick="openProgramPage('easy')">${easy.done ? 'CONTINUE' : 'START'}</button></div>` },
   ];
-  const due = programs.filter(p => !p.done), done = programs.filter(p => p.done);
+  const due = programs.filter(p => !p.done && !p.later), done = programs.filter(p => p.done), later = programs.filter(p => p.later);
   const line = (p, cls = '') => `<button class="today-line ${cls}" data-program="${p.key}" onclick="${p.open}">
       <span class="today-line-dot"></span><span class="today-line-name">${h(p.name)}</span>
       <span class="today-line-sub">${p.line}</span><span class="ex-row-chev">›</span></button>`;
   home.innerHTML =
     (due.length ? `<div class="section-lbl ex-group-lbl">Up next</div><div data-program="${due[0].key}" class="up-next">${due[0].big()}</div>` : `<div class="today-all-done">ALL DONE TODAY ✓</div>`) +
     (due.length > 1 ? `<div class="section-lbl ex-group-lbl">Also today</div>${due.slice(1).map(p => line(p)).join('')}` : '') +
-    (done.length ? `<div class="section-lbl ex-group-lbl">Done</div>${done.map(p => line(p, 'done')).join('')}` : '');
+    (done.length ? `<div class="section-lbl ex-group-lbl">Done</div>${done.map(p => line(p, 'done')).join('')}` : '') +
+    (later.length ? `<div class="section-lbl ex-group-lbl">Not today</div>${later.map(p => line(p, 'later')).join('')}` : '');
 }
 
 // ─── HEAVY SESSION (full screen) ──────────────────────────────────────────────

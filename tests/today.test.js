@@ -58,8 +58,8 @@ async function logThroughUi(html, isNew) {
 (async () => {
   const errs = [];
 
-  // ── Logging regression: the same taps push the same rows as before the redesign ──
-  const oldHtml = execSync('git show origin/main~0:index.html', { cwd: ROOT }).toString();
+  // ── Logging regression: the same taps push the same rows as before the redesign (c23e143^ = the app just before it) ──
+  const oldHtml = execSync('git show c23e143^:index.html', { cwd: ROOT }).toString();
   if (oldHtml.includes('id="dayTagPills"')) {
     const before = await logThroughUi(oldHtml, false);
     const after = await logThroughUi(undefined, true);
@@ -71,6 +71,7 @@ async function logThroughUi(html, isNew) {
   const { page } = app;
   page.on('pageerror', e => errs.push(e.message));
   await page.waitForSelector('.up-next');
+  await page.evaluate(() => { HEAVY_PROGRAM.liftDays = [0, 1, 2, 3, 4, 5, 6]; renderToday(); }); // today counts as a lifting day
   const calfOn = await page.evaluate(() => calfPlan(localDateKey(new Date())).length > 0);
 
   // ── Header ⋯ menu ──
@@ -115,6 +116,7 @@ async function logThroughUi(html, isNew) {
   await shot(page, 't3-calf-heavy-done');
 
   // Easy strength page: logging there updates Today
+  let t;
   const before = await text(page, '.up-next');
   await page.click('[data-program=easy] .heavy-start');
   check('easy strength opens its page with its cards', await page.isVisible('#pageEasy') && await page.isVisible('.ex-row'));
@@ -132,12 +134,29 @@ async function logThroughUi(html, isNew) {
   await shot(page, 't4-all-done');
   await app.close();
 
-  // ── State 5: a calf off day ──
+  // ── State 5: not a lifting day ──
+  const app6 = await openApp();
+  app6.page.on('pageerror', e => errs.push(e.message));
+  await app6.page.waitForSelector('.up-next');
+  const exp = await app6.page.evaluate(() => {
+    const ds = localDateKey(new Date()), dow = new Date(ds + 'T12:00:00').getDay();
+    HEAVY_PROGRAM.liftDays = [(dow + 2) % 7]; renderToday();
+    return fmtDow(addDaysKey(ds, 2)).slice(0, 3);
+  });
+  t = await text(app6.page, '#todayHome');
+  check('5. not a lifting day → heavy at the bottom under Not today, with the next lifting day', /Not today Heavy · \w+ day Next /i.test(t) && t.includes(`Next ${exp}`)
+    && await upNext(app6.page) !== 'heavy' && /not today/i.test(t.slice(-200)), t);
+  await shot(app6.page, 't5-not-lifting-day');
+  await app6.page.click('.today-line.later[data-program=heavy]');
+  check('it can still be started (sessions can move days)', await app6.page.isVisible('#heavySession'));
+  await app6.close();
+
+  // ── A calf off day ──
   const app5 = await openApp();
   app5.page.on('pageerror', e => errs.push(e.message));
   await app5.page.waitForSelector('.up-next');
-  await app5.page.evaluate(() => { calfPlan = () => []; renderToday(); });
-  check('5. calf off day → heavy up next, calf under Done as an off day', await upNext(app5.page) === 'heavy' && /Calf rehab Off day/.test(await text(app5.page, '.today-line.done')));
+  await app5.page.evaluate(() => { calfPlan = () => []; HEAVY_PROGRAM.liftDays = [0, 1, 2, 3, 4, 5, 6]; renderToday(); });
+  check('calf off day → heavy up next, calf under Done as an off day', await upNext(app5.page) === 'heavy' && /Calf rehab Off day/.test(await text(app5.page, '.today-line.done')));
   await shot(app5.page, 't5-calf-off');
   await app5.close();
 
