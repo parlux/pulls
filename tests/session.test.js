@@ -202,5 +202,68 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
 
   check('no page errors (AMRAP)', errs.length === 0, errs.join('; '));
   await app2.close();
+
+  // ── In-session changes ──
+  const app3 = await openApp({ tables: tables() });
+  const p3 = app3.page;
+  p3.on('pageerror', e => errs.push(e.message));
+  await p3.waitForSelector('.heavy-card');
+  await p3.click('.heavy-start');
+  await p3.click('.hs-more');
+  await shot(p3, '8-lift-menu');
+  await p3.click('.hs-menu button:has-text("Swap to standing press")');
+  t = await text(p3, '#heavySession');
+  check('swap: standing press has no history, so asks for a weight', /Standing press/.test(t) && /First time: set the working weight/i.test(t), t);
+  for (let i = 0; i < 12; i++) await p3.click('.hs-kg button[aria-label="1 kg more"]');
+  await p3.click('.hs-panel .card-log-btn'); // SET 20 KG
+  t = await text(p3, '.hs-list');
+  check('swap: warm-ups and sets built for 20 kg', /8 kg × 10 .*9 kg × 5 .*14 kg × 5 .*17 kg × 3 .*20 kg × 5 .*20 kg × 5\+/.test(t), t);
+  // Change weight: warm-ups follow
+  await p3.click('.hs-more');
+  await p3.click('.hs-menu button:has-text("Change weight")');
+  await p3.click('.hs-sheet .hs-kg button[aria-label="1 kg more"]');
+  await p3.click('.hs-sheet .hs-kg button[aria-label="1 kg more"]');
+  await p3.click('.hs-sheet .card-log-btn');
+  t = await text(p3, '.hs-list');
+  check('change weight: 22 kg working sets, warm-ups recalculated (19 kg × 3)', /22 kg × 5 .*22 kg × 5\+/.test(t) && /19 kg × 3/.test(t), t);
+  await tapLog(p3, 2);
+  check('swap no longer offered once the lift has sets', await (async () => { await p3.click('.hs-more'); const m = await text(p3, '.hs-menu'); await p3.click('.hs-sheet .hs-secondary'); return !/Swap/.test(m); })());
+  // Edit the first logged set: 10 → 8 reps
+  await p3.click('.hs-set.ok >> nth=0');
+  await shot(p3, '9-edit');
+  await p3.click('.hs-sheet .hs-edit-row:last-of-type button[aria-label=Less]');
+  await p3.click('.hs-sheet .hs-edit-row:last-of-type button[aria-label=Less]');
+  await p3.click('.hs-sheet .card-log-btn');
+  let L = await logged(p3);
+  check('edit: first set now 8 reps', L.length === 2 && L[0].reps === 8 && L[0].exercise === 'standing-press', JSON.stringify(L));
+  // Remove the second
+  await p3.click('.hs-set.ok >> nth=1');
+  await p3.click('.hs-sheet button:has-text("Delete this set")');
+  L = await logged(p3);
+  check('delete: one set left, and that set is open again', L.length === 1 && /10 kg × 5/.test(await text(p3, '.hs-set.now')), await text(p3, '#heavySession'));
+  check('delete pushed to Supabase', app3.state.requests.some(r => r.method === 'DELETE' && r.table === 'heavy_sets'));
+  // Skip one set, then the rest of the lift
+  await p3.click('.hs-more');
+  await p3.click('.hs-menu button:has-text("Skip this set")');
+  check('skip set: shown as skipped, next set is current', (await p3.$$('.hs-set.skipped')).length === 1 && /10 kg × 5/.test(await text(p3, '.hs-set.now')));
+  await p3.click('.hs-more');
+  await p3.click('.hs-menu button:has-text("Skip the rest")');
+  t = await text(p3, '#heavySession');
+  check('skip rest: press done with nothing more logged', /Standing press done/i.test(t) && (await logged(p3)).length === 1, t);
+  await p3.click('.hs-pill:nth-child(2)');
+  await tapLog(p3, 1);
+  // Discard
+  await p3.click('.hs-more');
+  await p3.click('.hs-menu button:has-text("Discard session")');
+  t = await text(p3, '.hs-sheet');
+  check('discard asks first, in the app', /Discard this session\?/.test(t) && /2 logged sets/.test(t), t);
+  await shot(p3, '10-discard');
+  await p3.click('.hs-sheet .card-log-btn');
+  check('discard: session and sets gone, screen closed', await p3.evaluate(() => !heavySessions.some(r => r.source === 'app') && heavySets.length === 15) && !(await p3.isVisible('#heavySession')));
+  check('discard pushed for the session', app3.state.requests.some(r => r.method === 'DELETE' && r.table === 'heavy_sessions'));
+  t = await text(p3, '.heavy-card');
+  check('card back to the same plan: seated press 26, box squat 51', /Seated press 26 kg/.test(t) && /Box squat 51 kg/.test(t) && /START/i.test(t), t);
+  check('no page errors (changes)', errs.length === 0, errs.join('; '));
+  await app3.close();
   done();
 })();

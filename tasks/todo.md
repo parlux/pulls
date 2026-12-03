@@ -75,7 +75,7 @@ Assisted full-depth squats; overcoming back squats through the hold timer (secon
 
 ### Task 9: In-session changes
 Change weight (warm-ups recalculated); swap (seated ↔ standing press, box ↔ back squat); skip set or exercise; edit or delete a logged set; discard session (confirmed in the app).
-- [ ] Each action produces the rows the spec describes and is reflected in the next target
+- [x] Each action produces the rows the spec describes and is reflected in the next target
 - Verify: session tests extended
 - Files: `index.html`, `sw.js`, `tests/session.test.js` · Deps: 7, 8 · Size: S
 

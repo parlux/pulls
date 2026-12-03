@@ -221,6 +221,20 @@
   .hs-sum-name { font-weight: 700; }
   .hs-sum-sets { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .hs-note-input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: 15px var(--font-body); resize: vertical; }
+  .hs-lift-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 4px 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .hs-more { width: 44px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; }
+  .hs-set.skipped { cursor: pointer; }
+  .hs-scrim { position: absolute; inset: 0; background: rgba(0,0,0,0.6); z-index: 1; }
+  .hs-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--border); border-radius: 18px 18px 0 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; max-height: 85%; overflow-y: auto; }
+  .hs-sheet-title { font-size: 16px; font-weight: 700; }
+  .hs-menu { display: flex; flex-direction: column; gap: 6px; }
+  .hs-menu button { text-align: left; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: 600 15px var(--font-body); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+  .hs-menu button small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .hs-menu button.danger, .hs-secondary.danger { color: var(--accent2); }
+  .hs-danger-btn { background: var(--accent2); color: var(--text); }
+  .hs-edit-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .hs-edit-row .hs-kg b { font-size: 40px; min-width: 80px; }
   .hs-all-done { display: flex; flex-direction: column; gap: 12px; align-items: stretch; text-align: center; }
   .hs-big { font-family: var(--font-display); font-size: 26px; letter-spacing: 1px; color: var(--green); }
   .hs-rest { display: flex; align-items: baseline; justify-content: center; gap: 10px; font-size: 12px; color: var(--muted); }
@@ -1894,6 +1908,7 @@ let hsPick = null;    // { b, pos } when a set was tapped out of order
 let hsDraft = null;   // values for the current set before it's logged
 let hsTick = null, hsWake = null;
 let hsView = 'sets';   // 'sets' | 'summary'
+let hsMenu = null;     // sheet over the session: { type: 'lift' | 'weight' | 'edit' | 'discard', ... }
 const HS_IDLE_FINISH_MS = 60 * 60 * 1000;
 const HS_GRID_MAX = 20;
 
@@ -1981,7 +1996,7 @@ const hsDayLabel = plan => plan.blocks[1].family === 'deadlift' ? 'Deadlift day'
 
 function openHeavySession() {
   hsOpen = true;
-  hsPick = null; hsDraft = null; hsView = 'sets';
+  hsPick = null; hsDraft = null; hsView = 'sets'; hsMenu = null;
   if (heavyAutoFinish()) renderAll();
   const plan = hsPlan();
   hsBlock = (plan.blocks.find(blk => hsLeft(blk)) || plan.blocks[0]).b;
@@ -2120,6 +2135,145 @@ function hsStartHold() {
     hsDraft.seconds = secs;
     hsLog();
   } });
+}
+
+// ── In-session changes: change weight, swap, skip, edit or delete a set, discard ──
+function hsMenuOpen(menu) { hsMenu = menu; renderHeavySession(); }
+function hsMenuClose() { hsMenu = null; renderHeavySession(); }
+const hsBarbell = blk => !['chin', 'row'].includes(blk.family);
+const hsMainLogged = blk => Object.values(blk.done).some(x => x.exercise === blk.exercise);
+
+function hsOpenWeight(b) {
+  const blk = hsPlan().blocks[b];
+  hsMenuOpen({ type: 'weight', b, kg: blk.weightKg ?? HEAVY_PROGRAM.barKg });
+}
+function hsWeightStep(d) {
+  const [lo, hi] = HS_LIMITS.weightKg;
+  hsMenu.kg = Math.min(hi, Math.max(lo, hsMenu.kg + d));
+  renderHeavySession();
+}
+// Today's working weight for the lift; warm-ups not yet done follow it
+function hsApplyWeight() {
+  const o = hsOverrides();
+  o.weights[hsMenu.b] = hsMenu.kg;
+  hsSaveOverrides(o);
+  hsDraft = null;
+  hsMenuClose();
+}
+
+// Swap to the lift's alternative (seated ↔ standing press, box ↔ back squat), with its own history and target
+function hsSwap(b) {
+  const blk = hsPlan().blocks[b];
+  const alt = HEAVY_PROGRAM.lifts[blk.exercise].alt;
+  if (!alt || hsMainLogged(blk)) return;
+  const o = hsOverrides();
+  o.swaps[b] = alt;
+  delete o.weights[b];
+  hsSaveOverrides(o);
+  hsDraft = null; hsPick = null;
+  hsMenuClose();
+}
+
+// Skipped sets log nothing; a lift with no work sets keeps its target for next time
+function hsSkip(b, which) {
+  const plan = hsPlan(), blk = plan.blocks[b], cur = hsCurrent(plan);
+  const o = hsOverrides();
+  const skips = new Set(o.skips[b] || []);
+  if (which === 'set' && cur?.blk.b === b) skips.add(cur.slot.pos);
+  if (which === 'rest') blk.slots.filter(x => hsIsOpen(blk, x)).forEach(x => skips.add(x.pos));
+  o.skips[b] = [...skips];
+  hsSaveOverrides(o);
+  hsDraft = null; hsPick = null;
+  hsMenuClose();
+}
+function hsUnskip(b, pos) {
+  const o = hsOverrides();
+  o.skips[b] = (o.skips[b] || []).filter(x => x !== pos);
+  hsSaveOverrides(o);
+  hsSelectSlot(b, pos);
+}
+
+function hsOpenEdit(id) {
+  const x = heavySets.find(r => r.id === id);
+  if (x) hsMenuOpen({ type: 'edit', id, draft: { reps: x.reps, seconds: x.seconds, weightKg: x.weightKg, band: x.band || 'None', ringHeightCm: x.ringHeightCm } });
+}
+function hsEditStep(prop, d) {
+  const [lo, hi] = HS_LIMITS[prop];
+  hsMenu.draft[prop] = Math.min(hi, Math.max(lo, (Number(hsMenu.draft[prop]) || 0) + d));
+  renderHeavySession();
+}
+function hsEditSet(prop, v) { hsMenu.draft[prop] = v; renderHeavySession(); }
+function hsSaveEdit() {
+  const x = heavySets.find(r => r.id === hsMenu.id);
+  if (x) {
+    const d = hsMenu.draft;
+    saveHeavySets([{ ...x, reps: x.seconds != null ? null : d.reps, seconds: x.seconds != null ? d.seconds : null,
+      weightKg: x.weightKg != null ? d.weightKg : null, band: x.exercise === 'chin-up' ? (d.band === 'None' ? '' : d.band) : x.band,
+      ringHeightCm: x.ringHeightCm != null ? d.ringHeightCm : null }]);
+  }
+  hsMenuClose(); renderHeavyCard();
+}
+function hsDeleteSet() {
+  deleteHeavySets([hsMenu.id]);
+  hsDraft = null;
+  hsMenuClose(); renderHeavyCard();
+}
+
+// Discard: deletes the session and its sets, after asking in the app
+function hsDiscard() {
+  const active = activeHeavySession();
+  if (active) deleteHeavySession(active.id);
+  const all = hsReadOverrides();
+  if (active) delete all[active.id];
+  delete all.pending;
+  hsWriteOverrides(all);
+  hsMenu = null;
+  closeHeavySession();
+  renderAll();
+}
+
+function hsMenuHtml(plan) {
+  if (!hsMenu) return '';
+  const blk = plan.blocks[hsMenu.b ?? hsBlock];
+  let body = '';
+  if (hsMenu.type === 'lift') {
+    const alt = HEAVY_PROGRAM.lifts[blk.exercise].alt;
+    const cur = hsCurrent(plan);
+    const opts = [];
+    if (hsBarbell(blk) && !blk.needs) opts.push(`<button onclick="hsOpenWeight(${blk.b})">Change weight<small>${fmtKg(blk.weightKg)} kg today; warm-ups follow</small></button>`);
+    if (alt && !hsMainLogged(blk)) opts.push(`<button onclick="hsSwap(${blk.b})">Swap to ${h(HEAVY_PROGRAM.lifts[alt].label.toLowerCase())}<small>Uses its own history and weight</small></button>`);
+    if (cur?.blk.b === blk.b) opts.push(`<button onclick="hsSkip(${blk.b}, 'set')">Skip this set</button>`);
+    if (hsLeft(blk)) opts.push(`<button onclick="hsSkip(${blk.b}, 'rest')">Skip the rest of ${h(blk.label.toLowerCase())}</button>`);
+    if (plan.active) opts.push(`<button class="danger" onclick="hsMenuOpen({ type: 'discard' })">Discard session…</button>`);
+    body = `<div class="hs-sheet-title">${h(blk.label)}</div><div class="hs-menu">${opts.join('')}</div>`;
+  } else if (hsMenu.type === 'weight') {
+    body = `<div class="hs-sheet-title">${h(blk.label)} · today's weight</div>
+      <div class="hs-kg"><button onclick="hsWeightStep(-1)" aria-label="1 kg less">−</button><b>${fmtKg(hsMenu.kg)}<small>kg</small></b>
+      <button onclick="hsWeightStep(1)" aria-label="1 kg more">+</button></div>${hsPlatesHtml(hsMenu.kg)}
+      <button class="card-log-btn hs-log" onclick="hsApplyWeight()">USE ${fmtKg(hsMenu.kg)} KG</button>`;
+  } else if (hsMenu.type === 'edit') {
+    const x = heavySets.find(r => r.id === hsMenu.id);
+    if (!x) { hsMenu = null; return ''; }
+    const d = hsMenu.draft;
+    const name = HEAVY_PROGRAM.lifts[x.exercise]?.label || HEAVY_PROGRAM.squatPrep.find(w => w.exercise === x.exercise)?.label || x.exercise;
+    const step = (prop, label, by = 1) => `<div class="hs-edit-row"><span class="input-lbl">${label}</span><div class="hs-kg">
+      <button onclick="hsEditStep('${prop}', -${by})" aria-label="Less">−</button><b>${prop === 'weightKg' ? fmtKg(d[prop]) : d[prop]}</b>
+      <button onclick="hsEditStep('${prop}', ${by})" aria-label="More">+</button></div></div>`;
+    body = `<div class="hs-sheet-title">Edit · ${h(name)}</div>
+      ${x.weightKg != null ? step('weightKg', 'kg') : ''}
+      ${x.ringHeightCm != null ? step('ringHeightCm', 'ring cm', HEAVY_PROGRAM.ringStepCm) : ''}
+      ${x.exercise === 'chin-up' ? `<div class="hs-bands">${[...HEAVY_PROGRAM.bands, 'None'].map(bd =>
+        `<button class="pill${d.band === bd ? ' active' : ''}" style="--band:${CHINUP_BANDS.find(c => c.name === bd)?.color || 'var(--muted)'}" onclick='hsEditSet("band", ${JSON.stringify(bd)})'><i></i>${h(hsBandText(bd))}</button>`).join('')}</div>` : ''}
+      ${x.seconds != null ? step('seconds', 'seconds') : step('reps', 'reps')}
+      <button class="card-log-btn hs-log" onclick="hsSaveEdit()">SAVE</button>
+      <button class="hs-secondary danger" onclick="hsDeleteSet()">Delete this set</button>`;
+  } else if (hsMenu.type === 'discard') {
+    body = `<div class="hs-sheet-title">Discard this session?</div>
+      <p class="hs-note">All ${plan.logged.length} logged set${plan.logged.length === 1 ? '' : 's'} will be deleted. This can't be undone.</p>
+      <button class="card-log-btn hs-log hs-danger-btn" onclick="hsDiscard()">DISCARD SESSION</button>`;
+  }
+  return `<div class="hs-scrim" onclick="hsMenuClose()"></div><div class="hs-sheet" role="dialog" aria-modal="true">${body}
+    <button class="hs-secondary" onclick="hsMenuClose()">Cancel</button></div>`;
 }
 
 // Finish: a summary first, with a note; finishing stamps the time of the last set
@@ -2304,7 +2458,7 @@ function renderHeavySession() {
     const name = slot.exercise !== blk.exercise ? slot.label : slot.kind === 'warmup' ? 'Warm-up' : slot.kind === 'amrap' ? 'Last set' : 'Work';
     const cls = ['hs-set', slot.kind, logged && 'ok', skipped && 'skipped', now && 'now'].filter(Boolean).join(' ');
     const mark = logged ? '✓' : skipped ? 'skip' : '';
-    const tap = logged || now ? '' : ` onclick="hsSelectSlot(${blk.b}, ${slot.pos})"`;
+    const tap = logged ? ` onclick="hsOpenEdit('${logged.id}')"` : skipped ? ` onclick="hsUnskip(${blk.b}, ${slot.pos})"` : now ? '' : ` onclick="hsSelectSlot(${blk.b}, ${slot.pos})"`;
     return `<div class="${cls}"${tap}><span class="k">${h(name)}</span><span class="v">${h(hsSetText(slot, logged))}</span><span class="m">${mark}</span></div>`;
   }).join('');
 
@@ -2324,8 +2478,11 @@ function renderHeavySession() {
       ${plan.active && hsView === 'sets' ? '<button class="hs-finish" onclick="hsShowSummary()">Finish</button>' : '<span class="hs-icon"></span>'}
     </div>
     <div class="hs-pills">${pills}</div>
-    <div class="hs-body"><div class="hs-list">${rows}</div></div>
-    <div class="hs-panel"><div class="hs-rest" id="hsRest" hidden></div>${hsPanelHtml(plan, cur, blk)}</div>`;
+    <div class="hs-body">
+      <div class="hs-lift-head"><span>${h(blk.label)}${hsBarbell(blk) && blk.weightKg != null ? ` · ${fmtKg(blk.weightKg)} kg` : ''}</span>
+        <button class="hs-more" onclick="hsMenuOpen({ type: 'lift', b: ${blk.b} })" aria-label="Change, swap or skip">⋯</button></div>
+      <div class="hs-list">${rows}</div></div>
+    <div class="hs-panel"><div class="hs-rest" id="hsRest" hidden></div>${hsPanelHtml(plan, cur, blk)}</div>${hsMenuHtml(plan)}`;
   el.querySelector('.hs-set.now')?.scrollIntoView({ block: 'nearest' });
   hsTickClock();
 }
