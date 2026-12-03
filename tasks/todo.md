@@ -128,4 +128,4 @@ Session cards with working sets, warm-ups folded, tap to expand; Lift CSV with o
 - Files: `index.html`, `sw.js`, `tests/stats.test.js` · Deps: 13 · Size: S
 
 ### Checkpoint E: Done
-- [ ] All success criteria in the six specs are met; you've reviewed them → merge
+- [x] All success criteria in the six specs are met; you've reviewed them → merge (2026-12-03)
