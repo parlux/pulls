@@ -138,7 +138,18 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('double_jump pushed', app2.posts('heavy_sets').some(r => /"double_jump":false/.test(r.body)));
   // Box squat: everything, then AMRAP 11 → 52 (+1), double jump offered but off for squats
   await p2.click('.hs-panel .card-log-btn'); // Next: Box squat
-  await tapLog(p2, 11);
+  await tapLog(p2, 1); // assisted full-depth squats
+  // First overcoming push through the hold timer (1 s countdown, 6 s push, then it logs itself)
+  await p2.evaluate(() => { window.holdPrepSecs = () => 1; });
+  await p2.click('.hs-timer-btn');
+  await p2.waitForTimeout(3000);
+  await shot(p2, '5-hold-timer');
+  await p2.waitForFunction(() => heavySets.some(x => x.exercise === 'back-squat-overcoming'), null, { timeout: 10000 }).catch(() => {});
+  await p2.waitForTimeout(1300);
+  const push = (await logged(p2)).find(x => x.exercise === 'back-squat-overcoming');
+  check('hold timer logs the overcoming push in seconds', push && push.seconds === 6 && push.reps == null && push.kind === 'warmup' && push.position === 201, JSON.stringify(push));
+  check('hold timer closes back to the session', !(await p2.isVisible('#holdTimer.open')) && /Overcoming back squat/.test(await text(p2, '.hs-cur-head')));
+  await tapLog(p2, 9);
   await p2.click('.hs-grid button:nth-child(11)');
   await tapLog(p2, 1);
   t = await text(p2, '.hs-panel');
@@ -175,6 +186,20 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const fin2 = await p2.evaluate(() => heavySessions.find(r => r.source === 'app'));
   check('open session with no set for 1 h finishes at its last set', Date.parse(fin2.finishedAt) === lastOld, `${fin2.finishedAt} vs ${new Date(lastOld).toISOString()}`);
   check('session screen closes when it auto-finishes', !(await p2.isVisible('#heavySession')));
+  // ── Ring rows: height asked the first time, carried into next time ──
+  await p2.click('.heavy-start');
+  await p2.click('.hs-pill:nth-child(3)');
+  t = await text(p2, '.hs-panel');
+  check('ring rows ask for a height, starting at 65 cm', /Set your ring height/i.test(t) && /65\s*cm/.test(t), t);
+  await p2.click('.hs-ring button[aria-label=Lower]');
+  await p2.click('.hs-ring button[aria-label=Lower]');
+  await shot(p2, '7-rings');
+  await tapLog(p2, 2);
+  const rows = (await logged(p2)).filter(x => x.exercise === 'inverted-row');
+  check('ring rows saved with ring height 55 and reps 8', rows.length === 2 && rows.every(x => x.ringHeightCm === 55 && x.reps === 8 && x.weightKg == null), JSON.stringify(rows));
+  t = await text(p2, '.hs-panel');
+  check('2×8 → rings lower next time (50 cm)', /rings 50 cm \(lower\)/.test(t), t);
+
   check('no page errors (AMRAP)', errs.length === 0, errs.join('; '));
   await app2.close();
   done();

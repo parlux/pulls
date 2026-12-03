@@ -68,8 +68,8 @@ Rep grid; result and next weight; double-jump toggle at 10+; finish summary with
 
 ### Task 8: Special sets
 Assisted full-depth squats; overcoming back squats through the hold timer (seconds); chin-up band pills defaulting to the last band; ring rows with a ring-height stepper (asked the first time).
-- [ ] A squat day's warm-up block logs reps and seconds rows correctly
-- [ ] A chin-up session records the band, and ring rows record the ring height; both carry into next time
+- [x] A squat day's warm-up block logs reps and seconds rows correctly
+- [x] A chin-up session records the band, and ring rows record the ring height; both carry into next time
 - Verify: session tests extended + screenshots
 - Files: `index.html`, `sw.js`, `tests/session.test.js` · Deps: 6 · Size: S
 

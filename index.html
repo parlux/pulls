@@ -2108,6 +2108,20 @@ function hsLog() {
   renderHeavyCard();
 }
 
+// Timed sets (overcoming back squats) run through the calf hold timer, which logs the set when it ends
+function hsStartHold() {
+  const plan = hsPlan(), cur = hsCurrent(plan);
+  if (!cur || cur.slot.seconds == null) return;
+  const key = `${cur.blk.b}:${cur.slot.pos}`;
+  const n = cur.blk.slots.filter(x => x.exercise === cur.slot.exercise && x.pos <= cur.slot.pos).length;
+  const of = cur.blk.slots.filter(x => x.exercise === cur.slot.exercise).length;
+  openHoldTimer({ title: cur.slot.label, sub: `Push ${n} of ${of}`, limit: cur.slot.seconds, onDone: secs => {
+    if (hsDraft?.key !== key) return;
+    hsDraft.seconds = secs;
+    hsLog();
+  } });
+}
+
 // Finish: a summary first, with a note; finishing stamps the time of the last set
 function hsShowSummary() { hsView = 'summary'; renderHeavySession(); }
 function hsKeepGoing() { hsView = 'sets'; renderHeavySession(); }
@@ -2237,7 +2251,8 @@ function hsPanelHtml(plan, cur, blk) {
     <button class="card-log-btn hs-log" onclick="hsSetStartWeight(${blk.b})">SET ${fmtKg(d.weightKg)} KG</button>`;
 
   let load = '';
-  if (slot.seconds != null) load = `<div class="hs-note">Push hard against the pins for ${slot.seconds} s</div>`;
+  if (slot.seconds != null) load = `<div class="hs-note">Push hard against the pins for ${slot.seconds} s</div>
+    <button class="hs-secondary hs-timer-btn" onclick="hsStartHold()">▶ START ${slot.seconds} S TIMER</button>`;
   else if (main && blk.family === 'chin') load = `${blk.needs ? '<div class="hs-ask">Pick the band you\'re using</div>' : ''}
     <div class="hs-bands">${[...HEAVY_PROGRAM.bands, 'None'].map(bd => {
       const c = CHINUP_BANDS.find(x => x.name === bd)?.color || 'var(--muted)';
@@ -4517,8 +4532,8 @@ function holdBeep(freq, ms) {
 
 const holdBuzz = pattern => { try { navigator.vibrate?.(pattern); } catch (e) {} };
 
-function openHoldTimer() {
-  const { ex, side } = calfSheetCtx();
+// Opens for the calf sheet's current set, or with opts { title, sub, limit, onDone(seconds) } for anything else
+function openHoldTimer(opts) {
   // Audio has to be unlocked inside the tap that starts the timer (iOS)
   try {
     holdAudio = holdAudio || new (window.AudioContext || window.webkitAudioContext)();
@@ -4526,13 +4541,17 @@ function openHoldTimer() {
   } catch (e) { holdAudio = null; }
   try { navigator.wakeLock?.request('screen').then(l => { if (holdTimer) holdWakeLock = l; else l.release(); }).catch(() => {}); } catch (e) {}
 
-  const editing = calfSheet.editIdx != null;
-  const setNo = editing ? calfSheet.editIdx + 1 : calfSets(side).length + 1;
-  const level = side.level ? calfSheet.draft[side.level.prop] : '';
-  stopCalfRest();
+  let what = opts;
+  if (!what) {
+    const { ex, side } = calfSheetCtx();
+    const editing = calfSheet.editIdx != null;
+    const setNo = editing ? calfSheet.editIdx + 1 : calfSets(side).length + 1;
+    const level = side.level ? calfSheet.draft[side.level.prop] : '';
+    stopCalfRest();
+    what = { limit: ex.cap || side.target || null, title: ex.title, sub: [side.label, `Set ${setNo}`, level].filter(Boolean).join(' · ') };
+  }
   holdTimer = {
-    phase: 'prep', prep: holdPrepSecs(), limit: ex.cap || side.target || null,
-    title: ex.title, sub: [side.label, `Set ${setNo}`, level].filter(Boolean).join(' · '),
+    phase: 'prep', prep: holdPrepSecs(), limit: what.limit || null, title: what.title, sub: what.sub || '', onDone: what.onDone || null,
     t0: performance.now(), lastSec: null, seconds: 0,
   };
   holdTimer.tick = setInterval(tickHoldTimer, 50);
@@ -4612,7 +4631,7 @@ function finishHoldTimer(capped) {
   if (capped) { holdBeep(1320, 700); holdBuzz([200, 100, 200]); } else { holdBeep(660, 250); holdBuzz(120); }
   const secs = Math.max(1, t.seconds);
   renderHoldTimer(secs, t.limit ? secs / t.limit : 1);
-  if (calfSheet) setCalfDraft('seconds', secs);
+  if (t.onDone) t.onDone(secs); else if (calfSheet) setCalfDraft('seconds', secs);
   setTimeout(() => { if (holdTimer === t) closeHoldTimer(); }, 1100);
 }
 
