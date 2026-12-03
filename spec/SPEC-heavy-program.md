@@ -39,7 +39,7 @@ The `5+` set is taken to failure (Ch. 2 §3).
 
 For the 5+ lifts (bench, press, squat, deadlift):
 - **Success:** every working set reaches 5 reps. Next session = the weight just lifted + the increment.
-- **Double jump:** offered when the last set reaches **10 or more** reps. The book leaves this to the lifter and says it matters most for pressing, whose best range is 6–10 reps; squats respond well to reps in the teens. Default: **on** for bench and press, **off** for squat and deadlift. I can flip it on the AMRAP screen.
+- **Double jump:** offered when the last set reaches **10 or more** reps. The book leaves this to the lifter and says it matters most for pressing, whose best range is 6–10 reps; squats respond well to reps in the teens. Default: **on** for bench, press and squats (box and back; squats changed to on 2026-12-04 after a 15-rep AMRAP at 34 kg), **off** for deadlift. I can flip it on the AMRAP screen.
 - **Reset:** any working set under 5 reps. Next session = 90% of the weight just used, **rounded down to an even kg** (the book's "next nearest 2 kilo increment").
 - The weight actually lifted counts, so an in-session weight change carries forward.
 
@@ -95,7 +95,7 @@ const HEAVY_PROGRAM = {
     pull:  { bench: 'inverted-row', 'seated-press': 'chin-up' },   // follows the upper lift
   },
   lifts: {
-    'box-squat': { lift: 'squat', sets: '2x5,1x5+', incKg: 1, doubleOn10: false, warmup: 'squat' },
+    'box-squat': { lift: 'squat', sets: '2x5,1x5+', incKg: 1, doubleOn10: true, warmup: 'squat' },
     // ...
   },
 };

@@ -42,9 +42,9 @@ check('deadlift success: +2 kg, warm-ups ignored', target('deadlift').weightKg =
 reset(); session('2026-01-05', [['seated-press', five(20, 11)]]);
 check('press 10+ reps: double jump on by default (+2)', target('seated-press').weightKg === 22 && target('seated-press').from.doubleOffered);
 reset(); session('2026-01-05', [['box-squat', five(40, 14)]]);
-check('squat 10+ reps: double jump off by default (+1)', target('box-squat').weightKg === 41);
-reset(); session('2026-01-05', [['box-squat', five(40, 14, { dj: true })]]);
-check('squat double jump chosen on the AMRAP screen: +2', target('box-squat').weightKg === 42);
+check('squat 10+ reps: double jump on by default (+2)', target('box-squat').weightKg === 42);
+reset(); session('2026-01-05', [['box-squat', five(40, 14, { dj: false })]]);
+check('squat double jump turned off on the AMRAP screen: +1', target('box-squat').weightKg === 41);
 reset(); session('2026-01-05', [['seated-press', five(20, 12, { dj: false })]]);
 check('press double jump declined: +1', target('seated-press').weightKg === 21);
 reset(); session('2026-01-05', [['bench', [{ w: 30, r: 5 }, { w: 50, r: 5 }, { w: 50, r: 6 }]]]);

@@ -1725,10 +1725,10 @@ const HEAVY_PROGRAM = {
     'bench':          { family: 'bench',    label: 'Bench',          sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper' },
     'seated-press':   { family: 'press',    label: 'Seated press',   sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper', alt: 'standing-press' },
     'standing-press': { family: 'press',    label: 'Standing press', sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper', alt: 'seated-press' },
-    'box-squat':      { family: 'squat',    label: 'Box squat',      sets: [5, 5, '5+'], incKg: 1, doubleOn10: false, warmup: 'squat', alt: 'back-squat',
+    'box-squat':      { family: 'squat',    label: 'Box squat',      sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'squat', alt: 'back-squat',
                         // Climb to goalKg at a box height, then lower the box stepCm and drop the weight dropPct, and climb again
                         box: { startCm: 64, stepCm: 2, goalKg: 65, dropPct: 0.10 } },
-    'back-squat':     { family: 'squat',    label: 'Back squat',     sets: [5, 5, '5+'], incKg: 1, doubleOn10: false, warmup: 'squat', alt: 'box-squat' },
+    'back-squat':     { family: 'squat',    label: 'Back squat',     sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'squat', alt: 'box-squat' },
     'deadlift':       { family: 'deadlift', label: 'Deadlift',       sets: ['5+'],       incKg: 2, doubleOn10: false, warmup: 'deadlift' },
     'chin-up':        { family: 'chin',     label: 'Chin-ups',       sets: ['6-8', '6-8'], progress: 'band' },
     'inverted-row':   { family: 'row',      label: 'Ring rows',      sets: ['6-8', '6-8'], progress: 'ring' },

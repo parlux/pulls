@@ -161,7 +161,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await p2.click('.hs-grid button:nth-child(11)');
   await tapLog(p2, 1);
   t = await text(p2, '.hs-panel');
-  check('box squat 51 × 11 → next 52 (+1), double jump off by default', /Next box squat: 52 kg \(\+1\)/.test(t) && !(await p2.isChecked('.hs-double input')), t);
+  check('box squat 51 × 11 → next 53 (+2), double jump on by default for squats', /Next box squat: 53 kg \(\+2\)/.test(t) && await p2.isChecked('.hs-double input'), t);
   // Chin-ups: band pick then 2 sets of 8 → lighter band next time
   await p2.click('.hs-panel .card-log-btn');
   await p2.click('.hs-bands .pill:text-is("Purple")');
@@ -171,8 +171,8 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await p2.click('.hs-panel .card-log-btn'); // Finish ›
   await p2.click('.hs-panel .card-log-btn'); // FINISH SESSION
   t = await text(p2, '.today-tile[data-program=heavy]');
-  check('Today: heavy moves to Done, with the next session (bench 46, box squat 52; S D S → S)', /Done today/i.test(t) && /Heavy · Squat day/i.test(t)
-    && /Bench 46/.test(t + await p2.evaluate(() => heavyCardInfo().next.lifts.map(x => x.label + ' ' + x.weightKg).join())) && await p2.evaluate(() => heavyCardInfo().next.lifts[1].weightKg === 52), t);
+  check('Today: heavy moves to Done, with the next session (bench 46, box squat 53; S D S → S)', /Done today/i.test(t) && /Heavy · Squat day/i.test(t)
+    && /Bench 46/.test(t + await p2.evaluate(() => heavyCardInfo().next.lifts.map(x => x.label + ' ' + x.weightKg).join())) && await p2.evaluate(() => heavyCardInfo().next.lifts[1].weightKg === 53), t);
   check('heavy tile shows as done', await p2.$eval('.today-tile[data-program=heavy]', el => el.classList.contains('done')));
 
   // A failed AMRAP shows the reset
