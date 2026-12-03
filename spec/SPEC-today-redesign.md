@@ -1,6 +1,6 @@
 # Spec: today-redesign — V1
 
-Status: proposed · Map: [capability-map.md](capability-map.md) · Mock-ups: https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (Option C)
+Status: approved 2026-12-03 · Map: [capability-map.md](capability-map.md) · Mock-ups: https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (Option C)
 
 ## Objective
 
@@ -9,7 +9,7 @@ Make Today calm with three programs on it. One clear *Up next* item, the rest of
 ## Layout
 
 ```
-PULLS                                   ⋯   ← menu: sync status / sign in, refresh
+GREYSKULL                               ⋯   ← menu: sync status / sign in, refresh
 Up next      ┌───────────────────────────┐
              │ CALF REHAB · BLOCK 4 · D2 │  big card: what it is, the first exercise,
              │ Pogos 2×20 · then 5 more  │  how much is left, START / CONTINUE
@@ -18,7 +18,6 @@ Up next      ┌─────────────────────�
 Also today   ○ Heavy · Day B   Bench 36 · Deadlift 46 · Rows   ›
              ○ Easy strength   2 of 5 · next Push ups          ›
 Done         ● (finished programs, dimmed)
-[day tags row]
 ```
 
 - **Fixed order:** **calf → heavy (on lifting days) → easy strength**. *Up next* is the first program in that order that isn't done today. The others go under *Also today* in the same order, and finished ones go to *Done*.
@@ -27,7 +26,11 @@ Done         ● (finished programs, dimmed)
   - Calf and easy strength open their existing content on a **program page**: the current calf day head, week strip, exercise cards, and notes; or the easy-strength exercise cards and the "sets today" summary. A back arrow returns to Today.
   - Heavy opens the `heavy-session` screen.
 - **Each line's progress** uses the existing measures: easy strength "x of 5 sets", calf "x of n exercises", heavy "x of 3 lifts", or the lifts due.
-- **Header:** the `GREYSKULL` title becomes **`PULLS`**, and sync status and refresh move into a `⋯` menu. The menu shows the sync state as a coloured dot on the button, so an unsynced state is still visible at a glance.
+- **Header:** keeps the `GREYSKULL` title. Sync status and refresh move into a `⋯` menu. The menu shows the sync state as a coloured dot on the button, so an unsynced state is still visible at a glance.
+
+## Removed
+
+- **Day tags** (Office / Gym / Skate / Dig-MTB / Rest-WFH): the Today pills, History's "Tag a past day" input, and the tags shown on history cards are removed. **The existing `checkins` rows with `day:` habits are kept** and never deleted, so the data stays queryable.
 
 ## Unchanged
 
@@ -62,7 +65,7 @@ Also check: the program pages log sets exactly as before (same rows pushed), and
 - Letting the app reorder programs on its own.
 - Reminders or notifications.
 
-## Open questions
+## Resolved (2026-12-03)
 
-1. **Day tags** (Office / Gym / Skate / Dig-MTB / Rest-WFH): keep them as a small row at the bottom of Today (default), move them into the easy-strength page, or remove them?
-2. **App name:** rename the header to `PULLS` (default), or keep `GREYSKULL`?
+1. Day tags are dropped from the UI, and their data is kept.
+2. The header keeps `GREYSKULL`.

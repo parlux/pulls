@@ -1,6 +1,6 @@
 # Spec: stats — V1
 
-Status: proposed · Map: [capability-map.md](capability-map.md) · Mock-ups: https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (Option B, Stats tab)
+Status: approved 2026-12-03 · Map: [capability-map.md](capability-map.md) · Mock-ups: https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (Option B, Stats tab)
 
 ## Objective
 
@@ -12,7 +12,7 @@ One **Stats** tab replaces Progress and History, with a program filter at the to
 
 | Filter | Progress (moved as-is) | History (moved as-is) |
 |---|---|---|
-| Daily | Athleticism rank card, exercise pills, range strip, focus charts | Workouts list + day tags + Workouts CSV |
+| Daily | Athleticism rank card, exercise pills, range strip, focus charts | Workouts list + Workouts CSV (day tags removed, see today-redesign) |
 | Calf | Block timeline (existing calf progress) | Calf list + Calf CSV |
 | Lift | **new**, below | **new**, below |
 
@@ -65,6 +65,6 @@ A Playwright script with fixture data, imported history included:
 - A "% change over N months" headline (Claude answers that on request).
 - Charts comparing programs (e.g. calf vs squat load). That's for V2, through Claude.
 
-## Open questions
+## Resolved (2026-12-03)
 
-1. **Tab bar:** two tabs (Today · Stats) as specced, or keep three by adding something else?
+1. Two tabs: Today · Stats.
