@@ -1726,13 +1726,11 @@ const HEAVY_PROGRAM = {
     'chin-up':        { family: 'chin',     label: 'Chin-ups',       sets: ['6-8', '6-8'], progress: 'band' },
     'inverted-row':   { family: 'row',      label: 'Ring rows',      sets: ['6-8', '6-8'], progress: 'ring' },
   },
-  // [fraction of working weight | 'bar', reps, times]; ramp from the book's own examples (last warm-up ~85% x3)
-  warmups: {
-    upper:    [['bar', 10, 1], [0.45, 5, 2], [0.70, 5, 1], [0.85, 3, 1]],
-    squat:    [['bar', 10, 1], [0.45, 5, 2], [0.70, 5, 1], [0.85, 3, 1]],
-    deadlift: [[0.50, 5, 1], [0.70, 5, 1], [0.85, 3, 1]],
-  },
-  // Done before the squat's barbell warm-ups
+  // One standard warm-up for every barbell lift: [fraction of working weight | 'bar', reps, times].
+  // A light set, then a heavier one near 80%, which the research says matters most (Ribeiro et al. 2020;
+  // Stronger by Science). Steps under the bar, repeated, or at the working weight are dropped.
+  warmup: [['bar', 8, 1], [0.50, 5, 1], [0.80, 3, 1]],
+  // Squat-day prep, kept separate and done before the squat's barbell warm-up
   squatPrep: [
     { exercise: 'squat-assisted-full-depth', label: 'Assisted full-depth squats', reps: 5, times: 1 },
     { exercise: 'back-squat-overcoming', label: 'Overcoming back squat', seconds: 6, times: 3 },
@@ -1861,7 +1859,7 @@ function warmups(ex, workKg, P = HP) {
     for (let i = 0; i < w.times; i++) out.push({ exercise: w.exercise, label: w.label, kind: 'warmup', reps: w.reps ?? null, seconds: w.seconds ?? null, weightKg: null });
   });
   let prev = null;
-  for (const [f, reps, times] of P.warmups[lift.warmup]) {
+  for (const [f, reps, times] of P.warmup) {
     const kg = f === 'bar' ? P.barKg : nearestLoadable(Math.round(workKg * f), P);
     if (kg < P.barKg || kg >= workKg || kg === prev) continue;
     for (let i = 0; i < times; i++) out.push({ exercise: ex, label: lift.label, kind: 'warmup', reps, seconds: null, weightKg: kg });

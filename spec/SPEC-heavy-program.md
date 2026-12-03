@@ -49,16 +49,13 @@ For the 6–8 lifts (double progression, my own rule, since the book gives sets 
 
 **Starting point:** each lift's last logged working weight, from app or Hevy history, with the rules above applied. A lift with no history asks for a starting weight on its first session.
 
-### Warm-ups (from the book's Ch. 2 §3 examples: last warm-up ~85% ×3)
+### Warm-ups (one standard ramp for every barbell lift; changed 2026-12-03)
 
-Rounded to the nearest loadable weight, and dropped if under the bar or the same as the previous step.
+**bar ×8 → 50% ×5 → 80% ×3**, for bench, press, squat and deadlift alike. Rounded to the nearest loadable weight, and dropped if under the bar, the same as the previous step, or at the working weight (so light lifts get fewer).
 
-| Lift | Warm-up |
-|---|---|
-| Box squat | assisted full-depth squats ×5 → overcoming back squats 3 × 6 s pushes → bar ×10 → 45% ×5 ×2 → 70% ×5 → 85% ×3 |
-| Bench, press | bar ×10 → 45% ×5 ×2 → 70% ×5 → 85% ×3 |
-| Deadlift | 50% ×5 → 70% ×5 → 85% ×3 |
-| Chin-up | none |
+Squat days also have their own prep, kept separate and done first: assisted full-depth squats ×5, then overcoming back squats 3 × 6 s pushes. Chin-ups and ring rows have no warm-up.
+
+Why: the book's sample (bar ×10, ~43% ×5 ×2, ~71% ×5, ~87% ×3) is for a much heavier lifter and was too much light volume at these weights. Studies point to the heavier warm-up set (~80%) being what matters, with one lighter set before it (Ribeiro et al. 2020, PMID 32971729; Stronger by Science's warm-up review). Exact percentages are coaching convention, not settled.
 
 ### Equipment
 
