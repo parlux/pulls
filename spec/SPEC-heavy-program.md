@@ -1,0 +1,141 @@
+# Spec: heavy-program — V1
+
+Status: proposed · Map: [capability-map.md](capability-map.md) · Data: [SPEC-heavy-data.md](SPEC-heavy-data.md)
+
+Reference: *Greyskull LP, 3rd edition* (Johnny Pain, 2017). The chapter and section citations below point to it. The book isn't committed, since it's copyrighted.
+
+## Objective
+
+Write my version of the GreySkull LP base program into the code, so the app can answer *"what do I lift today, and what's on the bar?"* from history alone. Nothing about where I am in the program is stored separately (see heavy-data, assumption 2). Program changes are code changes that Claude makes on request, including increments. The in-app overrides (swap, change weight, skip) belong to `heavy-session`.
+
+## The program (`gslp-v1`)
+
+### Rotation (Ch. 2 §1, Ch. 3)
+
+Three sessions a week. The rotation follows **session order, not weekdays**: the book says the days don't matter as long as sessions ideally aren't on consecutive days and there's a two-day break somewhere in the week. A missed day therefore just moves everything back by one session.
+
+| Track | Rule |
+|---|---|
+| Lower | Squat, deadlift, squat, then repeat. The book's day A / B / C are positions 1, 2, 3. |
+| Upper | Bench and press alternate every session, separately from the lower track |
+| Pull | Chin-ups and rows alternate every session (open question 2) |
+
+Session order (Ch. 2 §2, the upper lift first): **upper → lower → pull**.
+
+### Lifts
+
+| Lift id | Role | Working sets | Increment | Notes |
+|---|---|---|---|---|
+| `bench` | upper | 2×5, 1×5+ | 1 kg | |
+| `seated-press` | upper | 2×5, 1×5+ | 1 kg | Replaced `standing-press`. The swap option keeps standing press with its own history. |
+| `box-squat` | lower | 2×5, 1×5+ | 1 kg (open question 1) | Main squat |
+| `deadlift` | lower | 1×5+ | 2 kg | Ch. 2 §3 |
+| `chin-up` | pull | 2×6–8 | band ladder | Band-assisted (`CHINUP_BANDS`), Ch. 4 §1 |
+| `row` | pull | 2×6–8 | 1 kg | Ch. 4 §1 |
+
+The `5+` set is taken to failure (Ch. 2 §3).
+
+### Progression (Ch. 2 §4–5)
+
+For the 5+ lifts (bench, press, squat, deadlift):
+- **Success:** every working set reaches 5 reps. Next session = the weight just lifted + the increment.
+- **Double jump:** offered when the last set reaches **10 or more** reps. The book leaves this to the lifter and says it matters most for pressing, whose best range is 6–10 reps; squats respond well to reps in the teens. Default: **on** for bench and press, **off** for squat and deadlift. I can flip it on the AMRAP screen.
+- **Reset:** any working set under 5 reps. Next session = 90% of the weight just used, **rounded down to an even kg** (the book's "next nearest 2 kilo increment").
+- The weight actually lifted counts, so an in-session weight change carries forward.
+
+For the 6–8 lifts (double progression, my own rule, since the book gives sets and reps only):
+- **Row:** both sets reach 8 → +1 kg. Otherwise the weight stays the same.
+- **Chin-up:** both sets reach 8 → the next lighter band in `CHINUP_BANDS`. Otherwise the band stays the same.
+
+**Starting point:** each lift's last logged working weight, from app or Hevy history, with the rules above applied. A lift with no history asks for a starting weight on its first session.
+
+### Warm-ups (from the book's Ch. 2 §3 examples: last warm-up ~85% ×3)
+
+Rounded to the nearest loadable weight, and dropped if under the bar or the same as the previous step.
+
+| Lift | Warm-up |
+|---|---|
+| Box squat | assisted full-depth squats ×5 → overcoming back squats 3 × 6 s pushes (open question 3) → bar ×10 → 45% ×5 ×2 → 70% ×5 → 85% ×3 |
+| Bench, press | bar ×10 → 45% ×5 ×2 → 70% ×5 → 85% ×3 |
+| Deadlift | 50% ×5 → 70% ×5 → 85% ×3 |
+| Row | 50% ×5 |
+| Chin-up | none |
+
+### Equipment
+
+- **Bar:** 8 kg, used for every barbell lift.
+- **Plates (total owned):** 20 ×2, 10 ×2, 5 ×4, 2.5 ×2, 1.5 ×2, 0.5 ×4. That's per side 20, 10, 5, 5, 2.5, 1.5, 0.5, 0.5.
+- **Loadable:** every 1 kg step from 8 to **98 kg**. The plate rule is largest plates first, the same on both sides.
+- **Over 98 kg:** the app shows "can't load X kg with your plates" and offers the nearest weight you can load. The program still records the real target.
+
+### Rest
+
+A **count-up** timer starts when a set is logged:
+- From 2:00 a subtle "ready" cue appears.
+- After 6:00 it is highlighted.
+- No forced countdown, since rest is 2–6 min depending on fatigue.
+
+## Shape in code
+
+The program is one plain data object, so a program change is a small, reviewable diff:
+
+```js
+const HEAVY_PROGRAM = {
+  id: 'gslp-v1',
+  barKg: 8,
+  plates: [20, 10, 5, 5, 2.5, 1.5, 0.5, 0.5],   // per side
+  tracks: {
+    upper: ['bench', 'seated-press'],
+    lower: ['box-squat', 'deadlift', 'box-squat'],
+    pull:  ['chin-up', 'row'],
+  },
+  lifts: {
+    'box-squat': { lift: 'squat', sets: '2x5,1x5+', incKg: 1, doubleOn10: false, warmup: 'squat' },
+    // ...
+  },
+};
+```
+
+These pure functions take history and the program, and return data with no DOM:
+- `nextSession(history)`: the three exercises, with targets, for the next session
+- `nextTarget(liftId, history)`: the weight (or band) and sets
+- `warmups(liftId, workKg)`: the warm-up sets
+- `platesPerSide(kg)`: plates for each side
+- `outcome(sets)`: success / reset / double
+
+## Testing strategy
+
+- A Node script (scratchpad, not committed) loads the pure functions from `index.html` and checks the book's worked examples:
+  - The bench reset: 210 → 189 → rounded down.
+  - The deadlift reset sequence.
+  - The rotation across a missed session.
+  - Plate maths for every 1 kg step from 8 to 98 kg.
+  - Warm-ups for squat at 90 kg, bench at 50 kg and deadlift at 98 kg.
+- Once `hevy-import` exists: `nextSession` on the real imported history gives the weights I'd expect for Monday.
+
+## Boundaries
+
+- **Always:** keep the program in `HEAVY_PROGRAM` and record its `id` on every session; keep lift ids stable; bump `CACHE` in `sw.js`.
+- **Ask first:** changing the progression rules, or anything that would change past targets.
+- **Never:** store program state that can drift from the history; change logged sets to "fix" progression.
+
+## Success criteria
+
+1. Given my history, the app gives the right next session: lower lift, upper lift, pull lift, weights and warm-ups.
+2. The book's reset and progression examples pass as tests (scaled to kg).
+3. Every target and warm-up can be loaded with my plates, or is flagged when it can't.
+4. Changing an increment, or adding a lift, is a change to `HEAVY_PROGRAM` only.
+
+## Out of scope (deferred)
+
+- In-app program or increment editing (changes go through Claude).
+- The book's plug-ins beyond chins and rows (curls, neck, conditioning, and so on).
+- Bodyweight tracking, and weighted chin-ups once the bands run out (that becomes a program change when I get there).
+
+## Open questions
+
+1. **Box squat increment:** 1 kg (as I said) or 2 kg (the book's lower-body increment)? Defaulting to 1 kg.
+2. **Chins and rows:** do they alternate each session (the default above), or are both done every session?
+3. **Overcoming back squats:** how many pushes, and how long each? Defaulting to 3 × 6 s.
+4. **Upper lift first, then squat/deadlift**, as the book says? Defaulting to yes.
+5. **Chin-ups in two places:** easy strength already does daily band chin-ups. Keep both, or drop the heavy-day chins on days you've done easy-strength chins?
