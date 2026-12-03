@@ -23,7 +23,7 @@ The existing "View progress ›" link in the log sheet opens Stats with the righ
 - **Lift pills:** box squat, deadlift, bench, seated press, plus older variants (back squat, standing press, goblet squat), chin-up and inverted row. Each variant is its own chart; there's no merging.
 - **Range strip:** 1M / 3M / 6M / All, the same control as today.
 - **Main chart (barbell lifts):**
-  - **e1RM per session**: Epley, `weight × (1 + reps / 30)`, using the session's best `work` or `amrap` set with 1–12 reps. Shown as a line with the latest value highlighted.
+  - **e1RM per session**: Epley, `weight × (1 + min(reps, 12) / 30)` (at most 12 reps counted), using the session's best `work` or `amrap` set. Shown as a line with the latest value highlighted.
   - The **top working weight** as a second, fainter line.
   - **Reset** sessions are marked with a small notch.
 - **Headline:** the latest e1RM, the best e1RM, and the change over the chosen range in kg (e.g. "e1RM 41.8 kg · best 42.6 · +6.2 kg over 3M").

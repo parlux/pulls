@@ -61,7 +61,7 @@ One row per set across all programs:
 
 (`logged_at` and `height_cm` were added during Task 1. `height_cm` holds the ring height, or the calf sit-to-stand seat height.)
 
-- **heavy:** straight from `heavy_sets`, with `band` as `variant`. `e1rm_kg = weight_kg × (1 + reps / 30)` (Epley) for `work` and `amrap` sets with a weight and 1–12 reps; null otherwise, including band-assisted sets.
+- **heavy:** straight from `heavy_sets`, with `band` as `variant`. `e1rm_kg = weight_kg × (1 + min(reps, 12) / 30)` (Epley, counting at most 12 reps) for `work` and `amrap` sets with a weight; null otherwise, including band-assisted sets. The cap (2026-12-04) scores long AMRAPs conservatively, where Epley overestimates, without a jump at 12 reps: 34 × 15 → 47.6 kg.
 - **easy:** unpivots `workouts` over the exercise keys (`chinup`, `pushup`, `deadbug`, `burpee`, `splitsquat`, `stepup`), one row per exercise per log at the granularity stored today. Band and ring height go into `variant`.
 - **calf:** unnests each jsonb set column of `calf_rehab` with its ordinal, with `side` taken from the `_left` / `_right` suffix.
 

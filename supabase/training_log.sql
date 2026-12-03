@@ -19,8 +19,8 @@ select
   s.seconds,
   s.weight_kg,
   coalesce(s.ring_height_cm, s.box_height_cm) as height_cm,  -- ring height (rows) or box height (box squats)
-  case when s.kind in ('work', 'amrap') and s.weight_kg > 0 and s.reps between 1 and 12
-       then round(s.weight_kg * (1 + s.reps / 30.0), 1) end as e1rm_kg,
+  case when s.kind in ('work', 'amrap') and s.weight_kg > 0 and s.reps >= 1
+       then round(s.weight_kg * (1 + least(s.reps, 12) / 30.0), 1) end as e1rm_kg,  -- Epley, counting at most 12 reps
   s.note
 from public.heavy_sets s
 
@@ -85,4 +85,4 @@ comment on column public.training_log.kind is 'warmup, work or amrap (heavy only
 comment on column public.training_log.set_no is 'Set number within the log entry (heavy: position within the session).';
 comment on column public.training_log.weight_kg is 'Load in kg (heavy: total incl. the 8 kg bar; calf: kettlebell).';
 comment on column public.training_log.height_cm is 'Ring height (ring push-ups, ring rows) or seat height (calf sit to stand), cm.';
-comment on column public.training_log.e1rm_kg is 'Estimated 1-rep max (Epley: weight × (1 + reps/30)) for heavy work/amrap sets with 1–12 reps.';
+comment on column public.training_log.e1rm_kg is 'Estimated 1-rep max (Epley: weight × (1 + reps/30), counting at most 12 reps, so longer sets are scored conservatively) for heavy work/amrap sets with a weight.';
