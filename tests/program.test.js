@@ -109,4 +109,26 @@ check('deadlift 60: the same standard ramp, 30x5 48x3', w('deadlift', 60) === '3
 check('bench 10: no step repeats or reaches the working weight', w('bench', 10) === '8x5', w('bench', 10));
 check('ring rows and chin-ups: no warm-ups', P.warmups('inverted-row', 0).length === 0 && P.warmups('chin-up', 0).length === 0);
 
+// ── e1RM, lift history and new bests ──
+check('e1RM: 30 × 6 = 36; reps past 12 count as 12; nothing for 0 kg or 0 reps',
+  P.e1rm(30, 6) === 36 && P.e1rm(30, 20) === P.e1rm(30, 12) && P.e1rm(30, 12) === 42 && P.e1rm(0, 5) === null && P.e1rm(30, 0) === null && P.e1rm(null, 5) === null);
+reset();
+session('2026-02-02', [['bench', five(30, 8)], ['box-squat', five(40, 6, { box: 64 })]]);
+session('2026-02-04', [['bench', five(31, 5)], ['back-squat', five(50, 5)]]);
+session('2026-02-06', [['bench', [{ w: 32, r: 5 }, { w: 32, r: 4 }, { w: 32, r: 4 }]]]);
+const st = P.liftStats('bench', P.heavyHistory(sessions, sets));
+check('liftStats: bench sessions newest first, with best e1RM and top weight each',
+  st.sessions.map(s => `${s.date}:${s.e1rm}:${s.topKg}`).join() === '2026-02-06:37.3:32,2026-02-04:36.2:31,2026-02-02:38:30', JSON.stringify(st.sessions.map(s => [s.date, s.e1rm, s.topKg])));
+check('liftStats: best e1RM 38 (Feb 2), heaviest 32 (Feb 6), the miss marked as a reset',
+  st.bestE1rm.value === 38 && st.bestE1rm.date === '2026-02-02' && st.heaviest.value === 32 && st.heaviest.date === '2026-02-06' && st.sessions[0].outcome.kind === 'reset');
+const bs = P.liftStats('box-squat', P.heavyHistory(sessions, sets));
+check('liftStats: variants kept apart (box squat ≠ back squat), box height carried', bs.sessions.length === 1 && bs.sessions[0].boxHeightCm === 64 && bs.bestE1rm.value === 48);
+const prs = P.liftPRs('bench', sets);
+const prList = Object.entries(prs).map(([id, x]) => `${id}:${x.e1rm ? 'e' + x.e1rm.value + '/' + x.e1rm.prev : ''}${x.weight ? 'w' + x.weight.value + '/' + x.weight.prev : ''}`).join(' ');
+check('liftPRs: the first session sets none; 31 and 32 kg are weight bests (first set only); no e1RM beats 38',
+  /^s\d+-\d+:w31\/30 s\d+-\d+:w32\/31$/.test(prList) && Object.keys(prs).every(id => sets.find(x => x.id === id).position === 1 + sets.filter(x => x.sessionId === sets.find(y => y.id === id).sessionId && x.position < sets.find(y => y.id === id).position).length && sets.find(x => x.id === id).date !== '2026-02-02'), prList);
+const prs2 = P.liftPRs('bench', [...sets, { id: 'x', sessionId: 's9', date: '2026-02-08', exercise: 'bench', position: 3, kind: 'amrap', weightKg: 32, reps: 8 },
+  { id: 'y', sessionId: 's9', date: '2026-02-08', exercise: 'bench', position: 0, kind: 'warmup', weightKg: 40, reps: 3 }]);
+check('liftPRs: 32 × 8 = 40.5 beats 38 (+2.5); warm-ups ignored', prs2.x?.e1rm?.value === 40.5 && prs2.x.e1rm.prev === 38 && !prs2.x.weight && !prs2.y, JSON.stringify(prs2));
+
 done();

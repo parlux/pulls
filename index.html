@@ -237,6 +237,26 @@
   .hs-lift-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 4px 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
   .hs-more { width: 44px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; }
   .hs-set.skipped { cursor: pointer; }
+  .hs-set .k .pr-chip { font-size: 11px; margin-left: 6px; vertical-align: 1px; }
+  .hs-lift-name { all: unset; cursor: pointer; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; }
+  .hs-lift-name i { font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--accent); }
+  .hs-pr { font-size: 14px; color: var(--text); }
+  .hs-pr b { color: var(--accent); }
+  .hs-pr-now { text-align: center; padding: 6px 10px; border-radius: 10px; background: rgba(232,160,32,0.14); box-shadow: inset 0 0 0 1px var(--accent); }
+  .hs-bests { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hs-bests div { background: var(--surface2); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .hs-bests b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .hs-bests small { font-size: 12px; color: var(--muted); }
+  .hs-spark { width: 100%; height: 56px; display: block; overflow: visible; }
+  .hs-spark polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .hs-spark circle { fill: var(--accent); } .hs-spark circle.reset { fill: var(--accent2); }
+  .hs-spark-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: -4px; }
+  .hs-hist-list { display: flex; flex-direction: column; gap: 6px; }
+  .hs-hist { display: grid; grid-template-columns: 58px 1fr; gap: 8px; font-size: 14px; padding: 6px 0; border-top: 1px solid var(--border); }
+  .hs-hist .d { color: var(--muted); }
+  .hs-hist .s { font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 2px; }
+  .hs-hist small { font-size: 12px; color: var(--muted); }
+  .hs-hist i { font-style: normal; color: var(--accent2); }
   .hs-scrim { position: absolute; inset: 0; background: rgba(0,0,0,0.6); z-index: 1; }
   .hs-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--border); border-radius: 18px 18px 0 0;
     padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; max-height: 85%; overflow-y: auto; }
@@ -1886,6 +1906,47 @@ function warmups(ex, workKg, P = HP) {
   }
   return out;
 }
+
+// Estimated 1-rep max (Epley), counting at most 12 reps; the same as training_log's e1rm_kg
+const e1rm = (kg, reps) => kg > 0 && reps >= 1 ? Math.round(kg * (1 + Math.min(reps, 12) / 30) * 10) / 10 : null;
+
+// One exercise's sessions (newest first) with each session's work sets, best e1RM and top weight, plus its bests.
+// Variants are separate exercises (box squat is not back squat).
+function liftStats(ex, history) {
+  const sessions = history.map(({ session, sets }) => {
+    const work = workSets(sets, ex);
+    if (!work.length) return null;
+    const es = work.map(s => e1rm(s.weightKg, s.reps)).filter(v => v != null);
+    const kgs = work.map(s => s.weightKg).filter(v => v > 0);
+    return { date: session.date, sessionId: session.id, sets: work, e1rm: es.length ? Math.max(...es) : null,
+      topKg: kgs.length ? Math.max(...kgs) : null, boxHeightCm: work.find(s => s.boxHeightCm != null)?.boxHeightCm ?? null,
+      outcome: outcome(ex, sets) };
+  }).filter(Boolean);
+  // Ties go to the first time it was done
+  const best = key => sessions.reduce((b, s) => s[key] != null && (!b || s[key] >= b.value) ? { value: s[key], date: s.date } : b, null);
+  return { sessions, bestE1rm: best('e1rm'), heaviest: best('topKg') };
+}
+
+// New bests among one exercise's work and last sets, in the order they were done: { [setId]: { e1rm?, weight? } },
+// each { value, prev }. A set only counts when it beats every earlier set, so the first session sets none.
+function liftPRs(ex, sets) {
+  const key = s => `${s.date || ''} ${s.timestamp || ''} ${String(s.position ?? 0).padStart(5, '0')}`;
+  const list = sets.filter(s => s.exercise === ex && (s.kind === 'work' || s.kind === 'amrap') && e1rm(s.weightKg, s.reps) != null)
+    .sort((a, b) => key(a).localeCompare(key(b)));
+  const out = {};
+  let bestE = null, bestKg = null;
+  const first = list[0]?.sessionId;
+  list.forEach(s => {
+    const e = e1rm(s.weightKg, s.reps), pr = {};
+    if (s.sessionId === first) bestE = bestKg = null; // nothing to beat until a session before this one
+    if (bestE != null && e > bestE) pr.e1rm = { value: e, prev: bestE };
+    if (bestKg != null && s.weightKg > bestKg) pr.weight = { value: s.weightKg, prev: bestKg };
+    if (pr.e1rm || pr.weight) out[s.id] = pr;
+    bestE = Math.max(bestE ?? e, e);
+    bestKg = Math.max(bestKg ?? s.weightKg, s.weightKg);
+  });
+  return out;
+}
 // ─── END HEAVY PROGRAM ────────────────────────────────────────────────────────
 
 // ─── HEAVY CARD (Today) ───────────────────────────────────────────────────────
@@ -2054,7 +2115,8 @@ let hsPick = null;    // { b, pos } when a set was tapped out of order
 let hsDraft = null;   // values for the current set before it's logged
 let hsTick = null, hsWake = null;
 let hsView = 'sets';   // 'sets' | 'summary'
-let hsMenu = null;     // sheet over the session: { type: 'lift' | 'weight' | 'edit' | 'discard', ... }
+let hsMenu = null;     // sheet over the session: { type: 'lift' | 'info' | 'weight' | 'edit' | 'discard', ... }
+let hsLastSetId = null; // the set just logged, for its new-best line
 const HS_IDLE_FINISH_MS = 60 * 60 * 1000;
 const HS_GRID_MAX = 20;
 
@@ -2260,8 +2322,9 @@ function hsLog() {
     o.boxes[blk.b] = d.boxHeightCm;
     hsSaveOverrides(o);
   }
+  hsLastSetId = newId();
   saveHeavySets([{
-    id: newId(), sessionId: session.id, date: session.date, exercise: slot.exercise, lift: familyOf(slot.exercise) || '',
+    id: hsLastSetId, sessionId: session.id, date: session.date, exercise: slot.exercise, lift: familyOf(slot.exercise) || '',
     position: slot.pos, kind: slot.kind,
     weightKg: barbell ? d.weightKg : null,
     reps: slot.seconds != null ? null : d.reps, seconds: slot.seconds != null ? d.seconds : null,
@@ -2387,6 +2450,72 @@ function hsDiscard() {
   renderAll();
 }
 
+// ── Lift history and new bests ──
+// Sets as "25 kg × 5, 5, 7": reps grouped while the load stays the same
+function hsSetsText(sets) {
+  const load = s => s.weightKg != null ? `${fmtKg(s.weightKg)} kg` : s.ringHeightCm != null ? `${s.ringHeightCm} cm` : s.exercise === 'chin-up' ? (s.band ? hsBandText(s.band) : 'No band') : '';
+  const runs = [];
+  sets.forEach(s => {
+    const l = load(s), r = s.seconds != null ? `${s.seconds} s` : s.reps ?? '–';
+    if (runs.length && runs[runs.length - 1].l === l) runs[runs.length - 1].r.push(r); else runs.push({ l, r: [r] });
+  });
+  return runs.map(x => [x.l, `× ${x.r.join(', ')}`].filter(Boolean).join(' ')).join(' · ');
+}
+
+// History without the open session
+function hsHistory() {
+  const id = activeHeavySession()?.id;
+  return heavyHistory(heavySessions.filter(r => r.id !== id), heavySets.filter(s => s.sessionId !== id));
+}
+
+// e1RM over the last sessions, oldest to newest; resets in red
+function hsSparkHtml(sessions) {
+  const pts = sessions.filter(s => s.e1rm != null).slice(0, 12).reverse();
+  if (pts.length < 2) return '';
+  const W = 300, H = 56, pad = 6;
+  const vs = pts.map(p => p.e1rm), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const xy = pts.map((p, i) => [pad + i * (W - 2 * pad) / (pts.length - 1), H - pad - (p.e1rm - lo) * (H - 2 * pad) / span]);
+  const dots = xy.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i === xy.length - 1 ? 4 : 3}" class="${pts[i].outcome?.kind === 'reset' ? 'reset' : ''}"/>`).join('');
+  return `<svg class="hs-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="e1RM over the last ${pts.length} sessions">
+    <polyline points="${xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}"/>${dots}</svg>
+    <div class="hs-spark-axis"><span>${fmtDate(pts[0].date)} · ${fmtKg(pts[0].e1rm)}</span><span>${fmtKg(pts[pts.length - 1].e1rm)} · ${fmtDate(pts[pts.length - 1].date)}</span></div>`;
+}
+
+function hsInfoHtml(blk) {
+  const st = liftStats(blk.exercise, hsHistory());
+  const title = `<div class="hs-sheet-title">${h(blk.label)} · history</div>`;
+  if (!st.sessions.length) return `${title}<p class="hs-note">No ${h(blk.label.toLowerCase())} sessions yet.</p>`;
+  const bests = hsBarbell(blk) && st.bestE1rm ? `<div class="hs-bests">
+      <div><span class="input-lbl">Best e1RM</span><b>${fmtKg(st.bestE1rm.value)} kg</b><small>${fmtDate(st.bestE1rm.date)}</small></div>
+      <div><span class="input-lbl">Heaviest</span><b>${fmtKg(st.heaviest.value)} kg</b><small>${fmtDate(st.heaviest.date)}</small></div></div>
+      ${hsSparkHtml(st.sessions)}` : '';
+  const rows = st.sessions.slice(0, 5).map(s => {
+    const reset = s.outcome?.kind === 'reset';
+    const extra = [s.boxHeightCm != null ? `${s.boxHeightCm} cm box` : '', s.e1rm != null ? `e1RM ${fmtKg(s.e1rm)}` : ''].filter(Boolean).join(' · ');
+    return `<div class="hs-hist${reset ? ' reset' : ''}"><span class="d">${fmtDate(s.date)}</span>
+      <span class="s">${h(hsSetsText(s.sets))}${extra ? `<small>${h(extra)}${reset ? ' · <i>missed → reset</i>' : ''}</small>` : reset ? '<small><i>missed → reset</i></small>' : ''}</span></div>`;
+  }).join('');
+  return `${title}${bests}<div class="hs-hist-list">${rows}</div>`;
+}
+
+// New bests set this session for one lift: the best e1RM and heaviest weight, each against the best before today
+function hsSessionPRs(blk, prs) {
+  const out = {};
+  Object.values(blk.done).forEach(x => {
+    const pr = prs[x.id];
+    if (!pr) return;
+    ['e1rm', 'weight'].forEach(k => {
+      if (!pr[k]) return;
+      if (!out[k]) out[k] = { ...pr[k] };
+      else { out[k].value = Math.max(out[k].value, pr[k].value); out[k].prev = Math.min(out[k].prev, pr[k].prev); }
+    });
+  });
+  return out;
+}
+
+const hsPRText = pr => [pr.e1rm && `New best e1RM: <b>${fmtKg(pr.e1rm.value)} kg</b> (+${fmtKg(pr.e1rm.value - pr.e1rm.prev)})`,
+  pr.weight && `${pr.e1rm ? 'Heaviest yet' : 'Heaviest yet:'} <b>${fmtKg(pr.weight.value)} kg</b> (+${fmtKg(pr.weight.value - pr.weight.prev)})`].filter(Boolean).join(' · ');
+
 function hsMenuHtml(plan) {
   if (!hsMenu) return '';
   const blk = plan.blocks[hsMenu.b ?? hsBlock];
@@ -2401,6 +2530,8 @@ function hsMenuHtml(plan) {
     if (hsLeft(blk)) opts.push(`<button onclick="hsSkip(${blk.b}, 'rest')">Skip the rest of ${h(blk.label.toLowerCase())}</button>`);
     if (plan.active) opts.push(`<button class="danger" onclick="hsMenuOpen({ type: 'discard' })">Discard session…</button>`);
     body = `<div class="hs-sheet-title">${h(blk.label)}</div><div class="hs-menu">${opts.join('')}</div>`;
+  } else if (hsMenu.type === 'info') {
+    body = hsInfoHtml(blk);
   } else if (hsMenu.type === 'weight') {
     body = `<div class="hs-sheet-title">${h(blk.label)} · today's weight</div>
       <div class="hs-kg"><button onclick="hsWeightStep(-1)" aria-label="1 kg less">−</button><b>${fmtKg(hsMenu.kg)}<small>kg</small></b>
@@ -2429,7 +2560,7 @@ function hsMenuHtml(plan) {
       <button class="card-log-btn hs-log hs-danger-btn" onclick="hsDiscard()">DISCARD SESSION</button>`;
   }
   return `<div class="hs-scrim" onclick="hsMenuClose()"></div><div class="hs-sheet" role="dialog" aria-modal="true">${body}
-    <button class="hs-secondary" onclick="hsMenuClose()">Cancel</button></div>`;
+    <button class="hs-secondary" onclick="hsMenuClose()">${hsMenu?.type === 'info' ? 'Close' : 'Cancel'}</button></div>`;
 }
 
 // Finish: a summary first, with a note; finishing stamps the time of the last set
@@ -2499,12 +2630,13 @@ function hsResultHtml(blk) {
 function hsSummaryHtml(plan) {
   const tot = hsTotals(plan);
   const lifts = plan.blocks.map(blk => {
+    const pr = hsSessionPRs(blk, liftPRs(blk.exercise, heavySets));
     const work = Object.values(blk.done).filter(x => x.exercise === blk.exercise && x.kind !== 'warmup').sort((a, c) => a.position - c.position);
     const sets = !work.length ? 'Not done' : work.map(x => {
       const load = blk.family === 'chin' ? (x.band ? hsBandText(x.band) : 'No band') : blk.family === 'row' ? `${x.ringHeightCm} cm` : `${fmtKg(x.weightKg)} kg`;
       return `${load} × ${x.reps}${x.kind === 'amrap' ? ' (last)' : ''}`;
     }).join(', ');
-    return `<div class="hs-sum-lift"><div class="hs-sum-name">${h(blk.label)}</div><div class="hs-sum-sets">${h(sets)}</div>${hsResultHtml(blk)}</div>`;
+    return `<div class="hs-sum-lift"><div class="hs-sum-name">${h(blk.label)}</div><div class="hs-sum-sets">${h(sets)}</div>${pr.e1rm || pr.weight ? `<div class="hs-pr">${hsPRText(pr)}</div>` : ''}${hsResultHtml(blk)}</div>`;
   }).join('');
   return `<div class="hs-body hs-summary">
       ${tot.left ? `<div class="hs-ask">${tot.left} set${tot.left === 1 ? '' : 's'} not done</div>` : ''}
@@ -2599,6 +2731,13 @@ function hsPanelHtml(plan, cur, blk) {
     <button class="card-log-btn hs-log" id="hsLogBtn" onclick="hsLog()">DONE · ${v} ${unit.toUpperCase()}</button>`;
 }
 
+// The new-best line for the set just logged, until the next set is logged
+function hsLastPR(plan) {
+  const x = hsLastSetId && plan.logged.find(s => s.id === hsLastSetId);
+  const pr = x && liftPRs(x.exercise, heavySets)[x.id];
+  return pr ? `<div class="hs-pr hs-pr-now">${hsPRText(pr)}</div>` : '';
+}
+
 function renderHeavySession() {
   if (!hsOpen) return;
   const plan = hsPlan();
@@ -2613,15 +2752,18 @@ function renderHeavySession() {
       ${h(x.label)}<small>${l ? `${n - l}/${n}` : '✓'}</small></button>`;
   }).join('');
 
+  const prs = hsBarbell(blk) ? liftPRs(blk.exercise, heavySets) : {};
   const rows = blk.slots.map(slot => {
     const logged = blk.done[slot.pos];
+    const pr = logged && prs[logged.id];
+    const chip = !pr ? '' : pr.e1rm ? '<span class="pr-chip">E1RM PR</span>' : '<span class="pr-chip vol">KG PR</span>';
     const skipped = !logged && blk.skips.has(slot.pos);
     const now = cur && cur.blk.b === blk.b && cur.slot.pos === slot.pos;
     const name = slot.exercise !== blk.exercise ? slot.label : slot.kind === 'warmup' ? 'Warm-up' : slot.kind === 'amrap' ? 'Last set' : 'Work';
     const cls = ['hs-set', slot.kind, logged && 'ok', skipped && 'skipped', now && 'now'].filter(Boolean).join(' ');
     const mark = logged ? '✓' : skipped ? 'skip' : '';
     const tap = logged ? ` onclick="hsOpenEdit('${logged.id}')"` : skipped ? ` onclick="hsUnskip(${blk.b}, ${slot.pos})"` : now ? '' : ` onclick="hsSelectSlot(${blk.b}, ${slot.pos})"`;
-    return `<div class="${cls}"${tap}><span class="k">${h(name)}</span><span class="v">${h(hsSetText(slot, logged))}</span><span class="m">${mark}</span></div>`;
+    return `<div class="${cls}"${tap}><span class="k">${h(name)}${chip}</span><span class="v">${h(hsSetText(slot, logged))}</span><span class="m">${mark}</span></div>`;
   }).join('');
 
   const el = document.getElementById('heavySession');
@@ -2641,10 +2783,10 @@ function renderHeavySession() {
     </div>
     <div class="hs-pills">${pills}</div>
     <div class="hs-body">
-      <div class="hs-lift-head"><span>${h(blk.label)}${hsBarbell(blk) && blk.weightKg != null ? ` · ${fmtKg(blk.weightKg)} kg` : ''}${blk.boxHeightCm != null ? ` · ${blk.boxHeightCm} cm box` : ''}</span>
+      <div class="hs-lift-head"><button class="hs-lift-name" onclick="hsMenuOpen({ type: 'info', b: ${blk.b} })" aria-label="${h(blk.label)} history">${h(blk.label)}${hsBarbell(blk) && blk.weightKg != null ? ` · ${fmtKg(blk.weightKg)} kg` : ''}${blk.boxHeightCm != null ? ` · ${blk.boxHeightCm} cm box` : ''}<i>History ›</i></button>
         <button class="hs-more" onclick="hsMenuOpen({ type: 'lift', b: ${blk.b} })" aria-label="Change, swap or skip">⋯</button></div>
       <div class="hs-list">${rows}</div></div>
-    <div class="hs-panel"><div class="hs-rest" id="hsRest" hidden></div>${hsPanelHtml(plan, cur, blk)}</div>${hsMenuHtml(plan)}`;
+    <div class="hs-panel">${hsLastPR(plan)}<div class="hs-rest" id="hsRest" hidden></div>${hsPanelHtml(plan, cur, blk)}</div>${hsMenuHtml(plan)}`;
   el.querySelector('.hs-set.now')?.scrollIntoView({ block: 'nearest' });
   hsTickClock();
 }

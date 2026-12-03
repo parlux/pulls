@@ -61,6 +61,12 @@ If the screen is left open, it keeps counting.
 - **Leaving without finishing:** the session stays in progress, and reopening the app shows **Resume**. After **1 hour with no set logged**, it finishes automatically, with `finished_at` set to the time of its last logged set. The check runs on launch and while the app is open.
 - **Discard:** deletes the session, and asks for confirmation first in the app.
 
+## Lift history and new bests
+
+- **History:** tapping the lift header opens that exercise's history (variants kept apart): best e1RM and heaviest weight with their dates, an e1RM line over the last 12 sessions (resets in red), and the last 5 sessions' work sets, with box height and resets marked. Chin-ups and rows show reps with band or height.
+- **New bests:** a logged work or last set that beats every earlier set of that exercise gets a chip: **E1RM PR** (main) or **KG PR** (weight only). The panel shows "New best e1RM: 69.7 kg (+4.7)" and/or "Heaviest yet: 51 kg (+1)" until the next set, and the finish summary lists each lift's bests. Warm-ups, chin-ups and rows don't count, and an exercise's first session sets none. No sound.
+- e1RM is Epley with reps capped at 12 (`e1rm`, `liftStats`, `liftPRs` in the program section, shared with Stats).
+
 ## Screen
 
 The screen stays awake while a session is open (Wake Lock API, silently ignored where unsupported).

@@ -9,6 +9,6 @@ module.exports = function loadProgram() {
   if (start < 0 || end < 0) throw new Error('HEAVY PROGRAM section not found');
   const ctx = {};
   vm.createContext(ctx);
-  vm.runInContext(html.slice(start, end) + '\n;Object.assign(this, { HEAVY_PROGRAM, platesPerSide, maxLoadKg, canLoad, nearestLoadable, heavyHistory, outcome, nextWeight, nextTarget, nextRotation, nextSession, warmups });', ctx);
+  vm.runInContext(html.slice(start, end) + '\n;Object.assign(this, { HEAVY_PROGRAM, platesPerSide, maxLoadKg, canLoad, nearestLoadable, heavyHistory, outcome, nextWeight, nextTarget, nextRotation, nextSession, warmups, e1rm, liftStats, liftPRs });', ctx);
   return ctx;
 };

@@ -125,12 +125,25 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   p2.on('pageerror', e => errs.push(e.message));
   await heavyFirst(p2);
   await p2.click('.heavy-start');
-  await tapLog(p2, 4);
+  // Lift history: tap the lift header
+  await p2.click('.hs-lift-name');
+  t = await text(p2, '.hs-sheet');
+  check('history sheet: seated press best e1RM 30.8 and heaviest 25 (2 Nov), last session 25 kg × 5, 5, 7',
+    /Seated press · history/i.test(t) && /Best e1RM 30\.8 kg 2 Nov/i.test(t) && /Heaviest 25 kg 2 Nov/i.test(t) && /25 kg × 5, 5, 7/.test(t), t);
+  await shot(p2, '11-history');
+  await p2.click('.hs-sheet .hs-secondary');
+  await tapLog(p2, 3);
+  t = await text(p2, '.hs-panel');
+  check('26 kg work set: heaviest yet (+1), shown as a KG PR chip', /Heaviest yet: 26 kg \(\+1\)/.test(t) && !/e1RM/.test(t)
+    && (await p2.$$('.hs-set .pr-chip.vol')).length === 1 && (await p2.$$('.hs-set.warmup .pr-chip')).length === 0, t);
+  await tapLog(p2, 1);
+  check('a second 26 kg set is no new best: line gone', !(await p2.$('.hs-pr-now')) && (await p2.$$('.hs-set .pr-chip')).length === 1);
   check('AMRAP shows a rep grid', await p2.isVisible('.hs-grid'));
   await p2.click('.hs-grid button:nth-child(10)');
   await shot(p2, '5-amrap-grid');
   await tapLog(p2, 1);
   t = await text(p2, '.hs-panel');
+  check('press 26 × 10: new best e1RM 34.7 kg (+3.9), E1RM PR chip', /New best e1RM: 34\.7 kg \(\+3\.9\)/.test(t) && (await p2.$$('.hs-set.amrap .pr-chip:not(.vol)')).length === 1, t);
   check('press 10 reps: double jump offered, on by default → 28 (+2)', /Next seated press: 28 kg \(\+2\)/.test(t) && await p2.isChecked('.hs-double input'), t);
   await shot(p2, '5-amrap-result');
   await p2.click('.hs-double input');
@@ -161,6 +174,8 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await p2.click('.hs-grid button:nth-child(11)');
   await tapLog(p2, 1);
   t = await text(p2, '.hs-panel');
+  check('box squat 51 × 11: new best e1RM 69.7 kg (+4.7); 51 kg was already a best on the first set', /New best e1RM: 69\.7 kg \(\+4\.7\)/.test(t) && !/Heaviest/.test(t), t);
+  await shot(p2, '12-pr');
   check('box squat 51 × 11 → next 53 (+2), double jump on by default for squats', /Next box squat: 53 kg \(\+2\)/.test(t) && await p2.isChecked('.hs-double input'), t);
   // Chin-ups: band pick then 2 sets of 8 → lighter band next time
   await p2.click('.hs-panel .card-log-btn');
@@ -169,6 +184,10 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   t = await text(p2, '.hs-panel');
   check('chin-ups 2×8 on Purple → Orange next time', /All sets done/i.test(t) && /Orange \(lighter band\)/.test(t), t);
   await p2.click('.hs-panel .card-log-btn'); // Finish ›
+  t = await text(p2, '.hs-summary');
+  check('summary lists the new bests per lift', /New best e1RM: 34\.7 kg \(\+3\.9\) · Heaviest yet 26 kg \(\+1\)/.test(t) && /New best e1RM: 69\.7 kg \(\+4\.7\)/.test(t)
+    && (t.match(/New best/g) || []).length === 2, t);
+  await shot(p2, '13-summary-prs');
   await p2.click('.hs-panel .card-log-btn'); // FINISH SESSION
   t = await text(p2, '.today-tile[data-program=heavy]');
   check('Today: heavy moves to Done, with the next session (bench 46, box squat 53; S D S → S)', /Done today/i.test(t) && /Heavy · Squat day/i.test(t)
