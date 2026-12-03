@@ -113,7 +113,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const lastTs = Math.max(...(await page.evaluate(id => heavySets.filter(x => x.sessionId === id).map(x => Date.parse(x.timestamp)), fin.id)));
   check('finish stamps the time of the last set', fin.finishedAt && Date.parse(fin.finishedAt) === lastTs, fin.finishedAt);
   check('note saved', fin.note === 'felt good', fin.note);
-  check('screen closes and card goes back to Start', !(await page.isVisible('#heavySession')) && /^START$/i.test((await text(page, '.heavy-start')).trim()));
+  check('screen closes and Today shows heavy done', !(await page.isVisible('#heavySession')) && /Done today/i.test(await text(page, '.today-tile[data-program=heavy]')));
 
   check('no page errors', errs.length === 0, errs.join('; '));
   await app.close();
@@ -163,10 +163,10 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('chin-ups 2×8 on Purple → Orange next time', /All sets done/i.test(t) && /Orange \(lighter band\)/.test(t), t);
   await p2.click('.hs-panel .card-log-btn'); // Finish ›
   await p2.click('.hs-panel .card-log-btn'); // FINISH SESSION
-  t = await text(p2, '.today-line[data-program=heavy]');
+  t = await text(p2, '.today-tile[data-program=heavy]');
   check('Today: heavy moves to Done, with the next session (bench 46, box squat 52; S D S → S)', /Done today/i.test(t) && /Heavy · Squat day/i.test(t)
     && /Bench 46/.test(t + await p2.evaluate(() => heavyCardInfo().next.lifts.map(x => x.label + ' ' + x.weightKg).join())) && await p2.evaluate(() => heavyCardInfo().next.lifts[1].weightKg === 52), t);
-  check('heavy line sits under Done', await p2.$eval('.today-line[data-program=heavy]', el => el.classList.contains('done')));
+  check('heavy tile shows as done', await p2.$eval('.today-tile[data-program=heavy]', el => el.classList.contains('done')));
 
   // A failed AMRAP shows the reset
   await p2.evaluate(() => { const r = heavySessions.find(x => x.source === 'app'); saveHeavySession({ ...r, finishedAt: '' }); renderToday(); });
@@ -190,7 +190,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('open session with no set for 1 h finishes at its last set', Date.parse(fin2.finishedAt) === lastOld, `${fin2.finishedAt} vs ${new Date(lastOld).toISOString()}`);
   check('session screen closes when it auto-finishes', !(await p2.isVisible('#heavySession')));
   // ── Ring rows: height asked the first time, carried into next time ──
-  await p2.click('.today-line[data-program=heavy]');
+  await p2.click('.today-tile[data-program=heavy], [data-program=heavy] .heavy-start');
   await p2.click('.hs-pill:nth-child(3)');
   t = await text(p2, '.hs-panel');
   check('ring rows ask for a height, starting at 65 cm', /Set your ring height/i.test(t) && /65\s*cm/.test(t), t);

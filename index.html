@@ -464,26 +464,32 @@
   .page-head { display: flex; align-items: center; gap: 8px; margin: -6px 0 14px -8px; font-family: var(--font-display); font-size: 22px; letter-spacing: 1.5px; }
   .page-back { width: 40px; height: 40px; border: none; background: none; color: var(--text); font-size: 30px; line-height: 1; cursor: pointer; }
   .program-page[hidden], #todayHome[hidden] { display: none; }
-  .up-next { margin-bottom: 8px; }
-  .up-next .heavy-card { margin-bottom: 0; }
-  .up-card { background: var(--surface); border: 1px solid var(--accent); border-radius: 14px; padding: 14px; display: grid; gap: 8px; }
-  .up-title { font-family: var(--font-display); font-size: 19px; letter-spacing: 1.2px; color: var(--accent); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .up-main { font-size: 17px; font-weight: 600; }
-  .up-main span { color: var(--muted); font-weight: 400; font-size: 14px; white-space: nowrap; }
-  .up-sub { font-size: 12px; color: var(--muted); }
-  .today-line { display: grid; grid-template-columns: 10px minmax(0, 1fr) 16px; grid-template-rows: auto auto; column-gap: 12px; align-items: center; width: 100%; min-height: 56px;
-    padding: 9px 14px; margin-bottom: 8px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-family: var(--font-body); cursor: pointer; }
-  .today-line-dot { grid-row: span 2; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
-  .today-line-name { font-size: 15px; font-weight: 600; }
-  .today-line-sub { grid-column: 2; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-  .today-line .ex-row-chev { grid-column: 3; grid-row: 1 / span 2; }
-  .today-line.done { background: transparent; border-style: dashed; min-height: 48px; }
-  .today-line.done .today-line-name { color: var(--muted); }
-  .today-line.done .today-line-dot { background: var(--green); border-color: var(--green); }
-  .today-line.later { background: transparent; border-style: dashed; min-height: 48px; }
-  .today-line.later .today-line-name { color: var(--muted); }
-  .today-line.later .today-line-dot { border-style: dashed; }
-  .today-all-done { font-family: var(--font-display); font-size: 24px; letter-spacing: 1.5px; color: var(--green); text-align: center; padding: 18px 0 8px; }
+  /* Today: equal tiles (calf, easy strength side by side; heavy full width below) */
+  .today-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
+  .today-tiles > .wide { grid-column: span 2; min-width: 0; }
+  .today-tile { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; text-align: left; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; color: var(--text); font-family: var(--font-body); cursor: pointer; }
+  .tile-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .tile-name { font-family: var(--font-display); font-size: 20px; letter-spacing: 1.2px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile-main { font-size: 14px; font-weight: 600; line-height: 1.25; min-height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tile-sub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile-go { display: block; padding: 9px; border-radius: 10px; background: var(--accent); color: var(--bg); text-align: center; font-family: var(--font-display); font-size: 17px; letter-spacing: 2px; margin-top: auto; }
+  .today-tile.done, .today-tile.later { background: transparent; border-style: dashed; }
+  .today-tile.done .tile-name, .today-tile.later .tile-name, .today-tile.later .tile-main { color: var(--muted); }
+  .today-tile.done .tile-go, .today-tile.later .tile-go { display: none; }
+  .today-tiles .heavy-card { border-color: var(--border); margin-bottom: 0; grid-template-columns: minmax(0, 1fr); }
+  .today-tile.wide .tile-main { min-height: 0; }
+  .today-tiles .heavy-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .today-tiles .heavy-title { color: var(--text); font-size: 20px; letter-spacing: 1.2px; flex: none; }
+  .today-tiles .heavy-head-right { flex: 1; justify-content: flex-end; }
+  .today-tiles .heavy-head { align-items: center; }
+  .heavy-head-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .tile-ring { --p: 0; --c: var(--accent); flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+    background: radial-gradient(circle closest-side, var(--surface) 78%, transparent 80%), conic-gradient(var(--c) calc(var(--p) * 1%), var(--surface2) 0); }
+  .tile-ring span { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .today-tile.done .tile-ring, .today-tile.later .tile-ring { background: radial-gradient(circle closest-side, var(--bg) 78%, transparent 80%), conic-gradient(var(--c) calc(var(--p) * 1%), var(--surface2) 0); }
+  .tile-ring.full span { color: var(--green); font-size: 15px; }
+  .today-all-done { font-family: var(--font-display); font-size: 24px; letter-spacing: 1.5px; color: var(--green); text-align: center; padding: 10px 0 6px; }
 
   /* ─── PROGRESS VIEW ─── */
   .week-strip { display: flex; gap: 6px; margin-bottom: 24px; }
@@ -1911,14 +1917,14 @@ function heavyCardInfo() {
     day: next.lifts[1].family === 'deadlift' ? 'Deadlift day' : 'Squat day' };
 }
 
-function heavyCardHtml(info) {
+function heavyCardHtml(info, ring = '') {
   const { active, next, last, today, day } = info;
   const meta = !last ? 'No sessions yet' : last.date === today ? 'Done today ✓' : `Last ${fmtDow(last.date).slice(0, 3)} ${fmtDate(last.date)}`;
   return `
     <div class="heavy-card">
       <div class="heavy-head">
         <span class="heavy-title">HEAVY · ${day.toUpperCase()}</span>
-        <span class="heavy-meta">${meta}</span>
+        <span class="heavy-head-right"><span class="heavy-meta">${meta}</span>${ring}</span>
       </div>
       <div class="heavy-lifts">${next.lifts.map(t => {
         const load = heavyLoadText(t);
@@ -1939,8 +1945,8 @@ function heavyCardHtml(info) {
 function renderHeavyCard() { renderToday(); }
 
 // ─── TODAY ────────────────────────────────────────────────────────────────────
-// Spec: spec/SPEC-today-redesign.md. Fixed order calf → heavy → easy strength. Up next is the first one not
-// done today; the rest are one line each under Also today; finished ones (and a calf off day) go to Done.
+// Spec: spec/SPEC-today-redesign.md. Equal tiles: calf and easy strength side by side, heavy full width below.
+// Nothing is promoted; finished tiles (and a calf off day) stay in place, dashed and dimmed.
 let programPage = null; // 'easy' | 'calf' while a program page is open
 
 function openProgramPage(name) {
@@ -1988,37 +1994,36 @@ function renderToday() {
   if (programPage) return;
 
   const calf = calfToday(), easy = easyToday(), heavy = heavyCardInfo();
-  const calfSets = ex => { const sd = ex.sides[0]; return `${sd.sets}×${sd.target}${ex.kind === 'seconds' ? 's' : ''}${ex.sides.length > 1 ? ' each side' : ''}`; };
+  const calfSets = ex => { const sd = ex.sides[0]; return `${sd.sets}×${sd.target ?? ''}${ex.kind === 'seconds' ? 's' : ''}${ex.sides.length > 1 ? ' each side' : ''}`; };
   const shortLift = t => (t.family === 'chin' ? 'Chins' : t.family === 'row' ? 'Rows' : `${t.label} ${heavyLoadText(t)?.replace(' kg', '') ?? ''}`.trim());
-  const programs = [
-    { key: 'calf', name: 'Calf rehab', done: calf.finished || calf.off, open: "openProgramPage('calf')",
-      line: calf.off ? 'Off day' : calf.finished ? `${calf.plan.length} of ${calf.plan.length} exercises ✓` : `${calf.done} of ${calf.plan.length} exercises${calf.left[0] ? ` · next ${calf.left[0].title}` : ''}`,
-      big: () => `<div class="up-card">
-          <div class="up-title">CALF REHAB · BLOCK ${calfBlock(calf.ds)} · ${h(CALF_DAYTYPE_LABEL[calfDayType(calf.ds)].toUpperCase())}</div>
-          <div class="up-main">${h(calf.left[0].title)} <span>${calfSets(calf.left[0])}</span></div>
-          <div class="up-sub">${calf.done} of ${calf.plan.length} exercises done${calf.left.length > 1 ? ` · then ${calf.left.length - 1} more` : ''}</div>
-          <button class="heavy-start" onclick="openProgramPage('calf')">${calf.done ? 'CONTINUE' : 'START'}</button></div>` },
-    { key: 'heavy', name: `Heavy · ${heavy.day}`, done: heavy.doneToday, later: heavy.notToday, open: 'openHeavySession()',
-      line: heavy.notToday ? `Next ${heavy.nextDay ? fmtDow(heavy.nextDay).slice(0, 3) : 'lifting day'} · ${heavy.next.lifts.map(shortLift).map(h).join(' · ')}`
-        : heavy.doneToday ? 'Done today ✓' : heavy.active ? `In progress · ${hsTotals(hsPlan()).all - hsTotals(hsPlan()).left} sets done` : heavy.next.lifts.map(shortLift).map(h).join(' · '),
-      big: () => heavyCardHtml(heavy) },
-    { key: 'easy', name: 'Easy strength', done: easy.finished, open: "openProgramPage('easy')",
-      line: `${easy.done} of ${easy.target} sets${easy.next ? ` · next ${easy.next.label}` : easy.finished ? ' ✓' : ''}`,
-      big: () => `<div class="up-card">
-          <div class="up-title">EASY STRENGTH</div>
-          <div class="up-main">${h(easy.next?.label || '')} <span>${easy.next ? h(fmtTarget(getTarget(easy.next.key))) : ''}</span></div>
-          <div class="up-sub">${easy.done} of ${easy.target} sets today</div>
-          <button class="heavy-start" onclick="openProgramPage('easy')">${easy.done ? 'CONTINUE' : 'START'}</button></div>` },
-  ];
-  const due = programs.filter(p => !p.done && !p.later), done = programs.filter(p => p.done), later = programs.filter(p => p.later);
-  const line = (p, cls = '') => `<button class="today-line ${cls}" data-program="${p.key}" onclick="${p.open}">
-      <span class="today-line-dot"></span><span class="today-line-name">${h(p.name)}</span>
-      <span class="today-line-sub">${p.line}</span><span class="ex-row-chev">›</span></button>`;
-  home.innerHTML =
-    (due.length ? `<div class="section-lbl ex-group-lbl">Up next</div><div data-program="${due[0].key}" class="up-next">${due[0].big()}</div>` : `<div class="today-all-done">ALL DONE TODAY ✓</div>`) +
-    (due.length > 1 ? `<div class="section-lbl ex-group-lbl">Also today</div>${due.slice(1).map(p => line(p)).join('')}` : '') +
-    (done.length ? `<div class="section-lbl ex-group-lbl">Done</div>${done.map(p => line(p, 'done')).join('')}` : '') +
-    (later.length ? `<div class="section-lbl ex-group-lbl">Not today</div>${later.map(p => line(p, 'later')).join('')}` : '');
+  const ring = (done, total, color) => total ? `<span class="tile-ring${done >= total ? ' full' : ''}" style="--p:${Math.round(100 * Math.min(done, total) / total)};--c:${done >= total ? 'var(--green)' : color}"><span>${done >= total ? '✓' : `${done}/${total}`}</span></span>`
+    : `<span class="tile-ring"><span>–</span></span>`;
+  const tile = (key, cls, name, rng, main, sub, go, open) => `<button class="today-tile ${cls}" data-program="${key}" onclick="${open}">
+      <span class="tile-head"><span class="tile-name">${name}</span>${rng}</span>
+      <span class="tile-main">${main}</span><span class="tile-sub">${sub}</span><span class="tile-go">${go}</span></button>`;
+
+  // Calf and easy strength side by side, equal weight; heavy full width below. Order never changes.
+  const calfTile = tile('calf', calf.off ? 'later' : calf.finished ? 'done' : '', 'CALF', ring(calf.done, calf.plan.length, 'var(--accent)'),
+    calf.off ? 'Off day' : calf.finished ? 'All done ✓' : h(calf.left[0].title),
+    calf.off ? `Block ${calfBlock(calf.ds)}` : calf.finished ? `${calf.plan.length} of ${calf.plan.length} exercises` : `${calfSets(calf.left[0])} · ${h(CALF_DAYTYPE_LABEL[calfDayType(calf.ds)])}`,
+    calf.done ? 'CONTINUE' : 'START', "openProgramPage('calf')");
+  const easyTile = tile('easy', easy.finished ? 'done' : '', 'EASY', ring(easy.done, easy.target, 'var(--blue)'),
+    easy.finished ? 'All done ✓' : h(easy.next?.label || ''),
+    easy.finished ? `${easy.target} of ${easy.target} sets` : easy.next ? h(fmtTarget(getTarget(easy.next.key))) : '',
+    easy.done ? 'CONTINUE' : 'START', "openProgramPage('easy')");
+  let heavyTile;
+  if (heavy.doneToday || heavy.notToday) {
+    heavyTile = tile('heavy', `wide ${heavy.doneToday ? 'done' : 'later'}`, `HEAVY · ${h(heavy.day.toUpperCase())}`,
+      heavy.doneToday ? ring(1, 1) : '',
+      heavy.doneToday ? 'Done today ✓' : `Next ${heavy.nextDay ? fmtDow(heavy.nextDay).slice(0, 3) : 'lifting day'}`,
+      heavy.next.lifts.map(shortLift).map(h).join(' · '), '', 'openHeavySession()');
+  } else {
+    const tot = hsTotals(hsPlan());
+    heavyTile = `<div class="wide" data-program="heavy">${heavyCardHtml(heavy, ring(tot.all - tot.left, tot.all, 'var(--accent2)'))}</div>`;
+  }
+  const allDone = (calf.finished || calf.off) && easy.finished && !(!heavy.doneToday && !heavy.notToday);
+  home.innerHTML = (allDone ? `<div class="today-all-done">ALL DONE TODAY ✓</div>` : '')
+    + `<div class="today-tiles">${calfTile}${easyTile}${heavyTile}</div>`;
 }
 
 // ─── HEAVY SESSION (full screen) ──────────────────────────────────────────────

@@ -1,4 +1,4 @@
-// Phase 4: the Today redesign (spec/SPEC-today-redesign.md). Made-up data; runs on today's real date.
+// Today (spec/SPEC-today-redesign.md, V2 equal tiles). Made-up data; runs on today's real date.
 const { execSync } = require('child_process');
 const { openApp, check, done, ROOT } = require('./harness');
 
@@ -8,8 +8,11 @@ const shot = async (page, name) => {
   await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
 const text = (page, sel) => page.$eval(sel, el => el.innerText.replace(/\s+/g, ' ')).catch(() => '');
-const upNext = page => page.$eval('.up-next', el => el.dataset.program).catch(() => null);
-const lines = (page, cls) => page.$$eval(`.today-line${cls}`, els => els.map(e => e.dataset.program));
+// Tile order and each tile's state ('' = due, 'done', 'later')
+const tiles = page => page.$$eval('.today-tiles > [data-program]', els => els.map(e => {
+  const t = e.matches('.today-tile') ? e : null;
+  return `${e.dataset.program}:${t ? (t.classList.contains('done') ? 'done' : t.classList.contains('later') ? 'later' : 'due') : 'due'}`;
+}).join(' '));
 
 // Make one program finished today, without touching how it's logged
 const finish = {
@@ -38,13 +41,13 @@ async function logThroughUi(html, isNew) {
   const app = await openApp({ html });
   const { page } = app;
   await page.waitForSelector('#loadingOverlay', { state: 'detached' }).catch(() => {});
-  if (isNew) await page.click('[data-program=easy] .heavy-start, .today-line[data-program=easy]');
+  if (isNew) await page.click('[data-program=easy] .heavy-start, .today-tile[data-program=easy]');
   await page.click('.ex-row[data-key=deadbug]');
   await page.click('#sheetLogBtn');
   await page.evaluate(() => closeLogSheet());
   if (isNew) {
     await page.click('#pageEasy .page-back');
-    await page.click('[data-program=calf] .heavy-start, .today-line[data-program=calf]');
+    await page.click('[data-program=calf] .heavy-start, .today-tile[data-program=calf]');
   }
   await page.click('.calf-card >> nth=0');
   await page.click('#calfSheetBtn');
@@ -70,7 +73,7 @@ async function logThroughUi(html, isNew) {
   const app = await openApp();
   const { page } = app;
   page.on('pageerror', e => errs.push(e.message));
-  await page.waitForSelector('.up-next');
+  await page.waitForSelector('.today-tiles');
   await page.evaluate(() => { HEAVY_PROGRAM.liftDays = [0, 1, 2, 3, 4, 5, 6]; renderToday(); }); // today counts as a lifting day
   const calfOn = await page.evaluate(() => calfPlan(localDateKey(new Date())).length > 0);
 
@@ -89,13 +92,15 @@ async function logThroughUi(html, isNew) {
 
   // ── State 1: nothing done ──
   if (calfOn) {
-    check('1. nothing done → calf up next, heavy then easy under Also today', await upNext(page) === 'calf' && JSON.stringify(await lines(page, ':not(.done)')) === '["heavy","easy"]');
+    check('1. nothing done → calf, easy, heavy tiles all due, none promoted', await tiles(page) === 'calf:due easy:due heavy:due' && !(await page.$('.up-next')), await tiles(page));
+    const [cw, ew] = await page.$$eval('.today-tile', els => els.slice(0, 2).map(e => Math.round(e.getBoundingClientRect().width)));
+    check('calf and easy tiles are the same size', cw === ew, `${cw} vs ${ew}`);
     const fits = await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight);
     check('with everything due, Today fits on one phone screen', fits, await page.evaluate(() => `${document.scrollingElement.scrollHeight} > ${innerHeight}`));
     await shot(page, 't1-nothing-done');
 
     // Program page and back
-    await page.click('[data-program=calf] .heavy-start');
+    await page.click('.today-tile[data-program=calf]');
     check('calf opens its program page', await page.isVisible('#pageCalf') && !(await page.isVisible('#todayHome')) && await page.isVisible('.calf-card'));
     await shot(page, 't1b-calf-page');
     await page.click('#pageCalf .page-back');
@@ -103,7 +108,7 @@ async function logThroughUi(html, isNew) {
 
     // ── State 2: calf done ──
     await finish.calf(page);
-    check('2. calf done → heavy up next, calf under Done', await upNext(page) === 'heavy' && JSON.stringify(await lines(page, '.done')) === '["calf"]' && await page.isVisible('.heavy-card'));
+    check('2. calf done → calf tile done in place, heavy card still shown', await tiles(page) === 'calf:done easy:due heavy:due' && await page.isVisible('.heavy-card'), await tiles(page));
     await shot(page, 't2-calf-done');
   } else {
     console.log('(calf has no plan today: states 1–2 checked as the off day)');
@@ -112,51 +117,50 @@ async function logThroughUi(html, isNew) {
   // ── State 3: calf and heavy done ──
   if (!calfOn) await page.evaluate(() => renderAll(true));
   await finish.heavy(page);
-  check('3. heavy done → easy strength up next, heavy under Done', await upNext(page) === 'easy' && (await lines(page, '.done')).includes('heavy'), await text(page, '#todayHome'));
+  check('3. heavy done → heavy tile done in place, easy still due', /easy:due heavy:done$/.test(await tiles(page)) && /Done today/.test(await text(page, '.today-tile[data-program=heavy]')), await tiles(page));
   await shot(page, 't3-calf-heavy-done');
 
   // Easy strength page: logging there updates Today
   let t;
-  const before = await text(page, '.up-next');
-  await page.click('[data-program=easy] .heavy-start');
+  const before = await text(page, '.today-tile[data-program=easy]');
+  await page.click('.today-tile[data-program=easy]');
   check('easy strength opens its page with its cards', await page.isVisible('#pageEasy') && await page.isVisible('.ex-row'));
   await page.click('.ex-row[data-key=deadbug]');
   await page.click('#sheetLogBtn');
   await page.evaluate(() => closeLogSheet());
   await page.click('.tab-btn#tabToday');
   check('Today tab goes back from a program page', await page.isVisible('#todayHome'));
-  const after = await text(page, '.up-next');
-  check('Today shows the set just logged', before !== after && /1 of \d+ sets today/.test(after), `${before} → ${after}`);
+  const after = await text(page, '.today-tile[data-program=easy]');
+  check('Today shows the set just logged', before !== after && /EASY 1\/\d+ /.test(after), `${before} → ${after}`);
 
   // ── State 4: everything done ──
   await finish.easy(page);
-  check('4. everything done → all done, three lines under Done', /ALL DONE TODAY/.test(await text(page, '#todayHome')) && (await lines(page, '.done')).length === 3);
+  check('4. everything done → all done, every tile done', /ALL DONE TODAY/.test(await text(page, '#todayHome')) && /easy:done heavy:done$/.test(await tiles(page)), await tiles(page));
   await shot(page, 't4-all-done');
   await app.close();
 
   // ── State 5: not a lifting day ──
   const app6 = await openApp();
   app6.page.on('pageerror', e => errs.push(e.message));
-  await app6.page.waitForSelector('.up-next');
+  await app6.page.waitForSelector('.today-tiles');
   const exp = await app6.page.evaluate(() => {
     const ds = localDateKey(new Date()), dow = new Date(ds + 'T12:00:00').getDay();
     HEAVY_PROGRAM.liftDays = [(dow + 2) % 7]; renderToday();
     return fmtDow(addDaysKey(ds, 2)).slice(0, 3);
   });
   t = await text(app6.page, '#todayHome');
-  check('5. not a lifting day → heavy at the bottom under Not today, with the next lifting day', /Not today Heavy · \w+ day Next /i.test(t) && t.includes(`Next ${exp}`)
-    && await upNext(app6.page) !== 'heavy' && /not today/i.test(t.slice(-200)), t);
+  check('5. not a lifting day → heavy tile dimmed, with the next lifting day', /heavy:later$/.test(await tiles(app6.page)) && t.includes(`Next ${exp}`) && !(await app6.page.$('.heavy-card')), t);
   await shot(app6.page, 't5-not-lifting-day');
-  await app6.page.click('.today-line.later[data-program=heavy]');
+  await app6.page.click('.today-tile.later[data-program=heavy]');
   check('it can still be started (sessions can move days)', await app6.page.isVisible('#heavySession'));
   await app6.close();
 
   // ── A calf off day ──
   const app5 = await openApp();
   app5.page.on('pageerror', e => errs.push(e.message));
-  await app5.page.waitForSelector('.up-next');
+  await app5.page.waitForSelector('.today-tiles');
   await app5.page.evaluate(() => { calfPlan = () => []; HEAVY_PROGRAM.liftDays = [0, 1, 2, 3, 4, 5, 6]; renderToday(); });
-  check('calf off day → heavy up next, calf under Done as an off day', await upNext(app5.page) === 'heavy' && /Calf rehab Off day/.test(await text(app5.page, '.today-line.done')));
+  check('calf off day → calf tile dimmed as an off day, heavy card shown', /^calf:later/.test(await tiles(app5.page)) && /Off day/.test(await text(app5.page, '.today-tile[data-program=calf]')) && await app5.page.isVisible('.heavy-card'));
   await shot(app5.page, 't5-calf-off');
   await app5.close();
 
