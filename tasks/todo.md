@@ -87,25 +87,25 @@ Change weight (warm-ups recalculated); swap (seated ↔ standing press, box ↔ 
 
 ### Task 10: Header menu; remove day tags
 Sync status and refresh go into a `⋯` menu, with a sync-state dot on the button. Remove the day-tag UI (Today pills, Tag a past day, history tags) and keep the `checkins` data.
-- [ ] Sign-in and refresh are reachable from the menu; an unsynced state is still visible
-- [ ] Logging regression: easy-strength and calf push bodies are unchanged
+- [x] Sign-in and refresh are reachable from the menu; an unsynced state is still visible
+- [x] Logging regression: easy-strength and calf push bodies are unchanged
 - Verify: `node tests/today.test.js` + screenshots
 - Files: `index.html`, `sw.js`, `tests/today.test.js` · Deps: C · Size: S
 
 ### Task 11: Program pages
 Move the easy-strength and calf content off Today into pages with a back arrow. Same elements and IDs, and the same logging.
-- [ ] Every log action works from the program pages exactly as before
+- [x] Every log action works from the program pages exactly as before
 - Verify: today tests (logging regression) + screenshots
 - Files: `index.html`, `sw.js`, `tests/today.test.js` · Deps: 10 · Size: M
 
 ### Task 12: Up next / Also today / Done
 Fixed order calf → heavy → easy strength; progress per line; the Heavy card moves into this layout.
-- [ ] The 5 day states in the spec render correctly; with everything due, Today fits on one phone screen
+- [x] The 5 day states in the spec render correctly; with everything due, Today fits on one phone screen
 - Verify: today tests + screenshots of each state
 - Files: `index.html`, `sw.js`, `tests/today.test.js` · Deps: 11 · Size: S
 
 ### Checkpoint D
-- [ ] You've reviewed the screenshots → merge; you've lived with it for a day
+- [ ] You've reviewed the screenshots → merge; you've lived with it for a day (merged 2026-12-03 at your request; screenshots sent after)
 
 ## Phase 5: Stats (major: review before merging)
 

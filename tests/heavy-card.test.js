@@ -1,5 +1,5 @@
 // Task 5: the read-only Heavy card on Today. Made-up numbers.
-const { openApp, check, done } = require('./harness');
+const { openApp, check, done, heavyFirst } = require('./harness');
 const sess = (id, date, note) => ({ id, date, started_at: date + 'T07:00:00+11:00', finished_at: date + 'T07:40:00+11:00', day: null, program: 'hevy', note, source: 'hevy', timestamp: date + 'T07:00:00+11:00' });
 let p = 0;
 const set = (sid, date, exercise, kind, w, r) => ({ id: `00000000-0000-4000-8000-${String(++p).padStart(12, '0')}`, session_id: sid, date, exercise, lift: '', position: p, kind,
@@ -19,7 +19,7 @@ const tables = {
 (async () => {
   const app = await openApp({ tables });
   const errs = []; app.page.on('pageerror', e => errs.push(e.message));
-  await app.page.waitForSelector('.heavy-card');
+  await heavyFirst(app.page);
   const text = await app.page.$eval('.heavy-card', el => el.innerText.replace(/\s+/g, ' '));
   check('card says squat day (after S, D comes S)', /squat day/i.test(text), text);
   check('upper lift alternates to seated press at 26 kg (+1)', /Seated press 26 kg/.test(text), text);

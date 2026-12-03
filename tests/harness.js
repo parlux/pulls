@@ -69,6 +69,12 @@ async function openApp({ html, tables = {}, signedIn = true, viewport = { width:
   };
 }
 
+// Makes today a calf off day, so heavy is Up next and its full card shows (tests that are about heavy)
+async function heavyFirst(page) {
+  await page.evaluate(() => { calfPlan = () => []; renderToday(); });
+  await page.waitForSelector('.heavy-card');
+}
+
 let failures = 0;
 function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || !detail ? '' : '\n      ' + detail}`);
@@ -79,4 +85,4 @@ function done() {
   process.exit(failures ? 1 : 0);
 }
 
-module.exports = { openApp, check, done, ROOT };
+module.exports = { openApp, check, done, heavyFirst, ROOT };

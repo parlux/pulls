@@ -46,12 +46,23 @@
     position: sticky; top: 0; background: var(--bg); z-index: 100;
   }
   .top-nav h1 { font-family: var(--font-display); font-size: 26px; letter-spacing: 2px; color: var(--accent); }
-  .nav-right { display: flex; align-items: center; gap: 10px; }
+  .nav-right { position: relative; display: flex; align-items: center; }
+  .menu-btn { position: relative; width: 40px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: none; color: var(--text);
+    font-size: 22px; line-height: 1; cursor: pointer; }
+  .menu-btn .sync-dot { position: absolute; top: 5px; right: 5px; }
+  .nav-menu { position: absolute; top: calc(100% + 8px); right: 0; min-width: 220px; z-index: 120; display: flex; flex-direction: column; gap: 4px; padding: 6px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+  .nav-menu[hidden] { display: none; }
+  .nav-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; height: auto; padding: 10px 12px; border-radius: 8px; border: none; background: none;
+    color: var(--text); font: 600 14px var(--font-body); text-align: left; cursor: pointer; }
+  .nav-menu > button:hover { background: var(--surface2); }
+  .nav-menu small { margin-left: auto; font-size: 11px; color: var(--muted); font-weight: 600; }
   .sync-status {
     display: flex; align-items: center; gap: 6px;
     font-size: 11px; font-weight: 600; letter-spacing: 0.1em;
     text-transform: uppercase; color: var(--muted); cursor: pointer;
   }
+  .nav-menu .sync-status { font-size: 12px; color: var(--text); }
   .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); transition: background 0.3s; }
   .sync-dot.ok { background: var(--green); }
   .sync-dot.err { background: var(--accent2); }
@@ -450,15 +461,26 @@
     border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; margin-right: 6px;
   }
   .hist-kind.calf { color: var(--accent); border-color: var(--accent); }
-  .day-tags { padding: 0 0 18px; margin-top: -8px; flex-wrap: wrap; }
-  .hist-daytags { display: flex; flex-wrap: wrap; gap: 4px; margin: -4px 0 10px; }
-  .hist-daytags .pill { padding: 3px 10px; font-size: 11px; }
-  .hist-daytag-edit { font-size: 10px; font-weight: 600; color: var(--muted); background: none; border: 1px dashed var(--border); border-radius: 999px; padding: 1px 8px; cursor: pointer; font-family: var(--font-body); }
-  .hist-daytag-edit:hover { color: var(--accent); border-color: var(--accent); }
-  .hist-tagday { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 11px; font-weight: 600; color: var(--muted); }
-  .hist-tagday input { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font-family: var(--font-body); font-size: 12px; color-scheme: dark; }
-  .hist-daytag { font-size: 10px; font-weight: 600; color: var(--muted); background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
-  .today-calf-title { margin-top: 28px; }
+  .page-head { display: flex; align-items: center; gap: 8px; margin: -6px 0 14px -8px; font-family: var(--font-display); font-size: 22px; letter-spacing: 1.5px; }
+  .page-back { width: 40px; height: 40px; border: none; background: none; color: var(--text); font-size: 30px; line-height: 1; cursor: pointer; }
+  .program-page[hidden], #todayHome[hidden] { display: none; }
+  .up-next { margin-bottom: 8px; }
+  .up-next .heavy-card { margin-bottom: 0; }
+  .up-card { background: var(--surface); border: 1px solid var(--accent); border-radius: 14px; padding: 14px; display: grid; gap: 8px; }
+  .up-title { font-family: var(--font-display); font-size: 19px; letter-spacing: 1.2px; color: var(--accent); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .up-main { font-size: 17px; font-weight: 600; }
+  .up-main span { color: var(--muted); font-weight: 400; font-size: 14px; white-space: nowrap; }
+  .up-sub { font-size: 12px; color: var(--muted); }
+  .today-line { display: grid; grid-template-columns: 10px minmax(0, 1fr) 16px; grid-template-rows: auto auto; column-gap: 12px; align-items: center; width: 100%; min-height: 56px;
+    padding: 9px 14px; margin-bottom: 8px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-family: var(--font-body); cursor: pointer; }
+  .today-line-dot { grid-row: span 2; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
+  .today-line-name { font-size: 15px; font-weight: 600; }
+  .today-line-sub { grid-column: 2; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .today-line .ex-row-chev { grid-column: 3; grid-row: 1 / span 2; }
+  .today-line.done { background: transparent; border-style: dashed; min-height: 48px; }
+  .today-line.done .today-line-name { color: var(--muted); }
+  .today-line.done .today-line-dot { background: var(--green); border-color: var(--green); }
+  .today-all-done { font-family: var(--font-display); font-size: 24px; letter-spacing: 1.5px; color: var(--green); text-align: center; padding: 18px 0 8px; }
 
   /* ─── PROGRESS VIEW ─── */
   .week-strip { display: flex; gap: 6px; margin-bottom: 24px; }
@@ -780,13 +802,16 @@
 <div class="top-nav">
   <h1>GREYSKULL</h1>
   <div class="nav-right">
-    <div class="sync-status" onclick="openSignIn()" title="Sign in to sync">
-      <div class="sync-dot" id="syncDot"></div>
-      <span id="syncLabel">—</span>
+    <button class="menu-btn" id="menuBtn" onclick="toggleNavMenu()" aria-label="Menu: sync and refresh" aria-expanded="false" aria-controls="navMenu">⋯<span class="sync-dot" id="syncDot"></span></button>
+    <div class="nav-menu" id="navMenu" hidden>
+      <button class="sync-status" onclick="closeNavMenu(); openSignIn()" title="Sign in to sync">
+        <span class="sync-dot" id="syncDotMenu"></span><span id="syncLabel">—</span><small>Sign in</small>
+      </button>
+      <button class="refresh-btn" id="refreshBtn" onclick="closeNavMenu(); load(false, true)" aria-label="Refresh">
+        <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        <span>Refresh</span>
+      </button>
     </div>
-    <button class="refresh-btn" id="refreshBtn" onclick="load(false, true)" aria-label="Refresh">
-      <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-    </button>
   </div>
 </div>
 
@@ -809,7 +834,10 @@
 <!-- ─── LOG VIEW ─── -->
 <div class="view active" id="viewToday">
   <div class="container">
-    <div id="heavyCard"></div>
+    <div id="todayHome"><div id="heavyCard"></div></div>
+
+    <div class="program-page" id="pageEasy" hidden>
+    <div class="page-head"><button class="page-back" onclick="closeProgramPage()" aria-label="Back to Today">‹</button><span>EASY STRENGTH</span></div>
     <div class="log-summary">
       <div class="log-summary-num" id="logSummaryNum"></div>
       <div class="log-summary-meta">
@@ -818,10 +846,11 @@
         <div class="log-date" id="logDate"></div>
       </div>
     </div>
-    <div class="variant-pills day-tags" id="dayTagPills" aria-label="What kind of day today"></div>
     <div id="exerciseCards"></div>
+    </div>
 
-    <div class="section-title today-calf-title"><span>CALF REHAB</span></div>
+    <div class="program-page" id="pageCalf" hidden>
+    <div class="page-head"><button class="page-back" onclick="closeProgramPage()" aria-label="Back to Today">‹</button><span>CALF REHAB</span></div>
     <div class="calf-dayhead">
       <button class="calf-arrow" onclick="stepCalfDay(-1)" aria-label="Previous day">‹</button>
       <div class="calf-dayhead-mid">
@@ -848,6 +877,7 @@
         <textarea class="textarea-input" id="calfSoreness" placeholder="Any soreness this morning?" onchange="renderCalfNotes(); saveCalfEntry()"></textarea>
       </div>
     </details>
+    </div>
   </div>
 </div>
 
@@ -900,7 +930,6 @@
       <span class="export-btns" id="historyExport"></span>
     </div>
     <div class="variant-pills hist-filter" id="historyFilter"></div>
-    <label class="hist-tagday">Tag a past day <input type="date" id="tagDayInput" onchange="editDayTags(this.value, true); this.value = ''"></label>
     <div class="history-list" id="historyList"></div>
   </div>
 </div>
@@ -932,7 +961,7 @@
 <div class="hold-timer" id="holdTimer" role="dialog" aria-modal="true" aria-label="Hold timer" onclick="tapHoldTimer()"></div>
 <!-- BOTTOM TAB BAR -->
 <div class="tab-bar">
-  <button class="tab-btn active" id="tabToday" onclick="showView('Today')">
+  <button class="tab-btn active" id="tabToday" onclick="showView('Today', true)">
     <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>
     Today
   </button>
@@ -1861,18 +1890,22 @@ function heavyLoadText(t) {
   return `${t.loadable ? t.weightKg : t.nearestKg} kg`;
 }
 
-function renderHeavyCard() {
-  const el = document.getElementById('heavyCard');
-  if (!el) return;
+// The Heavy card's content: the next session's lifts, with Start (or Resume for one in progress)
+function heavyCardInfo() {
   heavyAutoFinish();
   const active = activeHeavySession();
   const next = active ? { lifts: hsPlan().blocks.map(blk => ({ ...blk.target, weightKg: blk.weightKg ?? blk.target.weightKg, band: blk.band, ringHeightCm: blk.ringHeightCm })) }
     : nextSession(heavySessions, heavySets);
   const last = heavyHistory(heavySessions.filter(r => r.id !== active?.id), heavySets)[0]?.session;
   const today = localDateKey(new Date());
+  const doneToday = !active && heavySessions.some(r => r.date === today && r.finishedAt && (r.source === 'app' || heavySets.some(x => x.sessionId === r.id)));
+  return { active, next, last, today, doneToday, day: next.lifts[1].family === 'deadlift' ? 'Deadlift day' : 'Squat day' };
+}
+
+function heavyCardHtml(info) {
+  const { active, next, last, today, day } = info;
   const meta = !last ? 'No sessions yet' : last.date === today ? 'Done today ✓' : `Last ${fmtDow(last.date).slice(0, 3)} ${fmtDate(last.date)}`;
-  const day = next.lifts[1].family === 'deadlift' ? 'Deadlift day' : 'Squat day';
-  el.innerHTML = `
+  return `
     <div class="heavy-card">
       <div class="heavy-head">
         <span class="heavy-title">HEAVY · ${day.toUpperCase()}</span>
@@ -1892,6 +1925,89 @@ function renderHeavyCard() {
       }).join('')}</div>
       <button class="heavy-start${active ? ' resume' : ''}" onclick="openHeavySession()">${active ? `RESUME · ${(t => t.all - t.left)(hsTotals(hsPlan()))} SETS DONE` : 'START'}</button>
     </div>`;
+}
+
+function renderHeavyCard() { renderToday(); }
+
+// ─── TODAY ────────────────────────────────────────────────────────────────────
+// Spec: spec/SPEC-today-redesign.md. Fixed order calf → heavy → easy strength. Up next is the first one not
+// done today; the rest are one line each under Also today; finished ones (and a calf off day) go to Done.
+let programPage = null; // 'easy' | 'calf' while a program page is open
+
+function openProgramPage(name) {
+  programPage = name;
+  showView('Today');
+  renderToday();
+  window.scrollTo(0, 0);
+}
+function closeProgramPage() {
+  programPage = null;
+  renderToday();
+  window.scrollTo(0, 0);
+}
+
+// Easy strength today: sets done of the target and the first exercise still to do
+function easyToday() {
+  const today = localDateKey(new Date());
+  const chinOff = today >= CHINUP_PLAN_START && !chinupPlan(today);
+  let done = 0, target = 0, next = null;
+  ACTIVE_EXERCISES.forEach(ex => {
+    if (ex.key === 'chinup' && chinOff) return;
+    const t = getTarget(ex.key);
+    if (!t) return;
+    const d = Math.min(todaySetsFor(ex.key), t.sets);
+    done += d; target += t.sets;
+    if (!next && d < t.sets) next = ex;
+  });
+  return { done, target, next, finished: target > 0 && done >= target };
+}
+
+// Calf rehab today (always today, whichever day the calf page is showing)
+function calfToday() {
+  const ds = localDateKey(new Date());
+  const plan = calfPlan(ds), log = calfLogOn(ds);
+  const exDone = ex => ex.sides.every(s => (log?.[s.key] || []).length >= s.sets);
+  const left = plan.filter(ex => !exDone(ex));
+  return { ds, plan, left, done: plan.length - left.length, off: !plan.length, finished: plan.length > 0 && !left.length };
+}
+
+function renderToday() {
+  const home = document.getElementById('todayHome');
+  if (!home) return;
+  ['easy', 'calf'].forEach(n => { document.getElementById(n === 'easy' ? 'pageEasy' : 'pageCalf').hidden = programPage !== n; });
+  home.hidden = !!programPage;
+  if (programPage) return;
+
+  const calf = calfToday(), easy = easyToday(), heavy = heavyCardInfo();
+  const calfSets = ex => { const sd = ex.sides[0]; return `${sd.sets}×${sd.target}${ex.kind === 'seconds' ? 's' : ''}${ex.sides.length > 1 ? ' each side' : ''}`; };
+  const shortLift = t => (t.family === 'chin' ? 'Chins' : t.family === 'row' ? 'Rows' : `${t.label} ${heavyLoadText(t)?.replace(' kg', '') ?? ''}`.trim());
+  const programs = [
+    { key: 'calf', name: 'Calf rehab', done: calf.finished || calf.off, open: "openProgramPage('calf')",
+      line: calf.off ? 'Off day' : calf.finished ? `${calf.plan.length} of ${calf.plan.length} exercises ✓` : `${calf.done} of ${calf.plan.length} exercises${calf.left[0] ? ` · next ${calf.left[0].title}` : ''}`,
+      big: () => `<div class="up-card">
+          <div class="up-title">CALF REHAB · BLOCK ${calfBlock(calf.ds)} · ${h(CALF_DAYTYPE_LABEL[calfDayType(calf.ds)].toUpperCase())}</div>
+          <div class="up-main">${h(calf.left[0].title)} <span>${calfSets(calf.left[0])}</span></div>
+          <div class="up-sub">${calf.done} of ${calf.plan.length} exercises done${calf.left.length > 1 ? ` · then ${calf.left.length - 1} more` : ''}</div>
+          <button class="heavy-start" onclick="openProgramPage('calf')">${calf.done ? 'CONTINUE' : 'START'}</button></div>` },
+    { key: 'heavy', name: `Heavy · ${heavy.day}`, done: heavy.doneToday, open: 'openHeavySession()',
+      line: heavy.doneToday ? 'Done today ✓' : heavy.active ? `In progress · ${hsTotals(hsPlan()).all - hsTotals(hsPlan()).left} sets done` : heavy.next.lifts.map(shortLift).map(h).join(' · '),
+      big: () => heavyCardHtml(heavy) },
+    { key: 'easy', name: 'Easy strength', done: easy.finished, open: "openProgramPage('easy')",
+      line: `${easy.done} of ${easy.target} sets${easy.next ? ` · next ${easy.next.label}` : easy.finished ? ' ✓' : ''}`,
+      big: () => `<div class="up-card">
+          <div class="up-title">EASY STRENGTH</div>
+          <div class="up-main">${h(easy.next?.label || '')} <span>${easy.next ? h(fmtTarget(getTarget(easy.next.key))) : ''}</span></div>
+          <div class="up-sub">${easy.done} of ${easy.target} sets today</div>
+          <button class="heavy-start" onclick="openProgramPage('easy')">${easy.done ? 'CONTINUE' : 'START'}</button></div>` },
+  ];
+  const due = programs.filter(p => !p.done), done = programs.filter(p => p.done);
+  const line = (p, cls = '') => `<button class="today-line ${cls}" data-program="${p.key}" onclick="${p.open}">
+      <span class="today-line-dot"></span><span class="today-line-name">${h(p.name)}</span>
+      <span class="today-line-sub">${p.line}</span><span class="ex-row-chev">›</span></button>`;
+  home.innerHTML =
+    (due.length ? `<div class="section-lbl ex-group-lbl">Up next</div><div data-program="${due[0].key}" class="up-next">${due[0].big()}</div>` : `<div class="today-all-done">ALL DONE TODAY ✓</div>`) +
+    (due.length > 1 ? `<div class="section-lbl ex-group-lbl">Also today</div>${due.slice(1).map(p => line(p)).join('')}` : '') +
+    (done.length ? `<div class="section-lbl ex-group-lbl">Done</div>${done.map(p => line(p, 'done')).join('')}` : '');
 }
 
 // ─── HEAVY SESSION (full screen) ──────────────────────────────────────────────
@@ -2721,9 +2837,27 @@ async function signIn(e) {
 
 function setSync(status, label) {
   document.getElementById('syncDot').className = 'sync-dot ' + status;
+  document.getElementById('syncDotMenu').className = 'sync-dot ' + status;
   document.getElementById('syncLabel').textContent = label;
   document.getElementById('refreshBtn').classList.toggle('spinning', status === 'syncing');
 }
+
+// Header ⋯ menu: sync status (tap to sign in) and refresh; the dot on the button shows the sync state
+function toggleNavMenu() {
+  const m = document.getElementById('navMenu');
+  if (m.hidden) openNavMenu(); else closeNavMenu();
+}
+function openNavMenu() {
+  document.getElementById('navMenu').hidden = false;
+  document.getElementById('menuBtn').setAttribute('aria-expanded', 'true');
+  setTimeout(() => document.addEventListener('click', navMenuOutside), 0);
+}
+function closeNavMenu() {
+  document.getElementById('navMenu').hidden = true;
+  document.getElementById('menuBtn').setAttribute('aria-expanded', 'false');
+  document.removeEventListener('click', navMenuOutside);
+}
+function navMenuOutside(e) { if (!e.target.closest('.nav-right')) closeNavMenu(); }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
@@ -2887,7 +3021,6 @@ function renderAll(background) {
   // A background refresh keeps unsaved notes unless the day has rolled over
   if (!background || calfDaySetOn !== localDateKey(new Date())) renderCalfForm();
   renderCalfWeek();
-  renderDayTags();
   renderHistory();
   if (document.getElementById('viewProgress').classList.contains('active')) renderProgress();
 
@@ -2899,7 +3032,8 @@ function renderAll(background) {
 }
 
 // ─── VIEW SWITCHING ───────────────────────────────────────────────────────────
-function showView(name) {
+function showView(name, fromTab) {
+  if (fromTab && name === 'Today' && document.getElementById('viewToday').classList.contains('active') && programPage) closeProgramPage();
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('view' + name).classList.add('active');
@@ -3205,6 +3339,7 @@ function renderCards() {
   bar.classList.toggle('complete', totalTarget > 0 && totalDone >= totalTarget);
 
   if (sheetKey) renderLogSheet();
+  renderToday();
 }
 
 // ─── PERSONAL BESTS ───────────────────────────────────────────────────────────
@@ -3691,7 +3826,6 @@ function setHistoryFilter(f) {
 
 // Workouts and calf sessions in one list, newest day first (in that order within a day)
 function renderHistory() {
-  document.getElementById('tagDayInput').max = localDateKey(new Date());
   document.getElementById('historyFilter').innerHTML = HISTORY_FILTERS.map(([key, label]) =>
     `<button class="pill${key === historyFilter ? ' active' : ''}" onclick="setHistoryFilter('${key}')">${label}</button>`).join('');
   document.getElementById('historyExport').innerHTML = {
@@ -3704,21 +3838,7 @@ function renderHistory() {
     ...(['all', 'workouts'].includes(historyFilter) ? workoutHistoryItems().map(x => ({ ...x, order: 0 })) : []),
     ...(['all', 'calf'].includes(historyFilter) ? calfHistoryItems().map(x => ({ ...x, order: 1 })) : []),
   ];
-  // Days tagged (office, gym, ...) with nothing else logged still show, so skipped days have a reason
-  if (['all', 'workouts'].includes(historyFilter)) {
-    const have = new Set(items.map(x => x.date));
-    [...new Set([...checkins.filter(c => c.habit.startsWith(DAY_TAG_PREFIX)).map(c => c.date), dayTagEditing].filter(Boolean))]
-      .filter(d => !have.has(d))
-      .forEach(date => items.push({ date, order: 3, html: `<div class="hist-item">${histHead(date, 'Day')}</div>` }));
-  }
   items.sort((a, b) => b.date.localeCompare(a.date) || a.order - b.order);
-  // The day's tags go under the first card of each day only
-  const seen = new Set();
-  items.forEach(x => {
-    const first = !seen.has(x.date);
-    seen.add(x.date);
-    x.html = x.html.replace('<!--daytags-->', first ? histDayTags(x.date) : '');
-  });
 
   const empty = { all: 'NO LOGS YET', workouts: 'NO WORKOUTS YET', calf: 'NO CALF LOGS YET'}[historyFilter];
   document.getElementById('historyList').innerHTML = items.length
@@ -3730,7 +3850,7 @@ function histHead(date, kind) {
   return `<div class="hist-head">
       <span class="hist-date">${fmtDate(date)}</span>
       <span class="hist-dow"><span class="hist-kind${kind === 'Calf' ? ' calf' : ''}">${kind}</span>${fmtDow(date)}</span>
-    </div><!--daytags-->`;
+    </div>`;
 }
 
 function workoutHistoryItems() {
@@ -4390,6 +4510,7 @@ function renderCalfDay() {
       + (finished.length ? `<div class="calf-done-lbl">Done · ${finished.length}</div>` + finished.map(calfCardHtml).join('') : '')
     : '<div class="calf-off-note">Off day — nothing scheduled.</div>';
   document.getElementById('calfNotes').style.display = plan.length ? '' : 'none';
+  renderToday();
 }
 
 function calfCardHtml(ex) {
@@ -5249,61 +5370,8 @@ function calfHistoryItems() {
 }
 
 // ─── DAY TAGS ─────────────────────────────────────────────────────────────────
-// What kind of day it was (office, gym, skate, dig/MTB, rest), any combo. Stored as checkins rows,
-// one per tag per day, with habit 'day:<Tag>'; the id comes from tag and date, so
-// two devices tagging the same day write the same row.
-const DAY_TAG_PREFIX = 'day:';
-const DAY_TAGS = ['Office', 'Gym', 'Skate', 'Dig / MTB', 'Rest / WFH'];
-
-const dayTagsOn = ds => DAY_TAGS.filter(t => checkins.some(c => c.habit === DAY_TAG_PREFIX + t && c.date === ds));
-
-let dayTagEditing = null; // date whose tags are open for editing in History
-
-// The tag chips under a day's first History card, or the toggle pills while editing it
-function histDayTags(ds) {
-  const on = dayTagsOn(ds);
-  if (ds === dayTagEditing) return `<div class="hist-daytags">${DAY_TAGS.map(t =>
-    `<button class="pill${on.includes(t) ? ' active' : ''}" aria-pressed="${on.includes(t)}" onclick="toggleDayTag('${esc(t)}', '${ds}')">${h(t)}</button>`
-  ).join('')}<button class="pill" onclick="editDayTags(null)">Done</button></div>`;
-  return `<div class="hist-daytags">${on.map(t => `<span class="hist-daytag">${h(t)}</span>`).join('')}<button class="hist-daytag-edit" onclick="editDayTags('${ds}')">${on.length ? 'Edit' : '+ Tag day'}</button></div>`;
-}
-
-function editDayTags(ds, picked) {
-  if (ds && ds > localDateKey(new Date())) return;
-  dayTagEditing = ds || null;
-  // A date picked from the box might be hidden by the current filter
-  if (picked && !['all', 'workouts'].includes(historyFilter)) historyFilter = 'all';
-  renderHistory();
-  if (ds) document.querySelector('.hist-daytags .pill')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-}
-
-function renderDayTags() {
-  const on = dayTagsOn(localDateKey(new Date()));
-  document.getElementById('dayTagPills').innerHTML = DAY_TAGS.map(t =>
-    `<button class="pill${on.includes(t) ? ' active' : ''}" aria-pressed="${on.includes(t)}" onclick="toggleDayTag('${esc(t)}')">${h(t)}</button>`
-  ).join('');
-}
-
-async function toggleDayTag(tag, ds = localDateKey(new Date())) {
-  const habit = DAY_TAG_PREFIX + tag;
-  const entry = checkins.find(c => c.habit === habit && c.date === ds);
-  abortLoad();
-  if (entry) {
-    queueDelete('checkins', entry.id);
-    checkins = checkins.filter(c => c !== entry);
-  } else {
-    const id = await uuidFromString(`checkin:${habit}:${ds}`);
-    pendingDeletes = pendingDeletes.filter(d => !(d.table === 'checkins' && d.id === id));
-    savePendingDeletes();
-    const c = { id, habit, date: ds, note: '', timestamp: new Date().toISOString() };
-    markPending(c);
-    checkins = [c, ...checkins.filter(x => x.id !== id)];
-  }
-  saveTableCache('checkins');
-  pushPending();
-  renderDayTags();
-  renderHistory();
-}
+// Day tags (office, gym, ...) were removed from the app on 2026-12-03. Their checkins rows (habit 'day:<Tag>')
+// are kept and still sync, so the data stays queryable; nothing here writes or deletes them.
 
 // ─── EXPORT ───────────────────────────────────────────────────────────────────
 function csvField(v) {

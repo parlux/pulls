@@ -1,5 +1,5 @@
 // Phase 3: the heavy session screen. Made-up numbers.
-const { openApp, check, done } = require('./harness');
+const { openApp, check, done, heavyFirst } = require('./harness');
 const sess = (id, date) => ({ id, date, started_at: date + 'T07:00:00+11:00', finished_at: date + 'T07:40:00+11:00', day: null, program: 'hevy', note: '', source: 'hevy', timestamp: date + 'T07:00:00+11:00' });
 let p = 0;
 const set = (sid, date, exercise, kind, w, r) => ({ id: `00000000-0000-4000-8000-${String(++p).padStart(12, '0')}`, session_id: sid, date, exercise, lift: '', position: p, kind,
@@ -25,7 +25,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const app = await openApp({ tables: tables() });
   const { page } = app;
   const errs = []; page.on('pageerror', e => errs.push(e.message));
-  await page.waitForSelector('.heavy-card');
+  await heavyFirst(page);
 
   // ── Start ──
   await page.click('.heavy-start');
@@ -72,7 +72,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   // ── Reload mid-session: resumes on the same set ──
   const before = await text(page, '.hs-set.now');
   await page.reload();
-  await page.waitForSelector('.heavy-card');
+  await heavyFirst(page);
   check('card offers Resume', /RESUME/i.test(await text(page, '.heavy-start')));
   check('card keeps the same plan mid-session', /Seated press 26 kg/.test(await text(page, '.heavy-card')), await text(page, '.heavy-card'));
   await page.click('.heavy-start');
@@ -122,7 +122,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const app2 = await openApp({ tables: tables() });
   const p2 = app2.page;
   p2.on('pageerror', e => errs.push(e.message));
-  await p2.waitForSelector('.heavy-card');
+  await heavyFirst(p2);
   await p2.click('.heavy-start');
   await tapLog(p2, 7);
   check('AMRAP shows a rep grid', await p2.isVisible('.hs-grid'));
@@ -163,11 +163,13 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('chin-ups 2×8 on Purple → Orange next time', /All sets done/i.test(t) && /Orange \(lighter band\)/.test(t), t);
   await p2.click('.hs-panel .card-log-btn'); // Finish ›
   await p2.click('.hs-panel .card-log-btn'); // FINISH SESSION
-  t = await text(p2, '.heavy-card');
-  check('Today card moves on: bench 46, box squat 52 (S D S → S next)', /SQUAT DAY/i.test(t) && /Bench 46 kg/.test(t) && /Box squat 52 kg/.test(t) && /Done today/i.test(t), t);
+  t = await text(p2, '.today-line[data-program=heavy]');
+  check('Today: heavy moves to Done, with the next session (bench 46, box squat 52; S D S → S)', /Done today/i.test(t) && /Heavy · Squat day/i.test(t)
+    && /Bench 46/.test(t + await p2.evaluate(() => heavyCardInfo().next.lifts.map(x => x.label + ' ' + x.weightKg).join())) && await p2.evaluate(() => heavyCardInfo().next.lifts[1].weightKg === 52), t);
+  check('heavy line sits under Done', await p2.$eval('.today-line[data-program=heavy]', el => el.classList.contains('done')));
 
   // A failed AMRAP shows the reset
-  await p2.evaluate(() => { const r = heavySessions.find(x => x.source === 'app'); saveHeavySession({ ...r, finishedAt: '' }); });
+  await p2.evaluate(() => { const r = heavySessions.find(x => x.source === 'app'); saveHeavySession({ ...r, finishedAt: '' }); renderToday(); });
   await p2.click('.heavy-start');
   await p2.click('.hs-pill:nth-child(2)');
   await p2.click('.hs-set.amrap.ok').catch(() => {});
@@ -188,7 +190,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('open session with no set for 1 h finishes at its last set', Date.parse(fin2.finishedAt) === lastOld, `${fin2.finishedAt} vs ${new Date(lastOld).toISOString()}`);
   check('session screen closes when it auto-finishes', !(await p2.isVisible('#heavySession')));
   // ── Ring rows: height asked the first time, carried into next time ──
-  await p2.click('.heavy-start');
+  await p2.click('.today-line[data-program=heavy]');
   await p2.click('.hs-pill:nth-child(3)');
   t = await text(p2, '.hs-panel');
   check('ring rows ask for a height, starting at 65 cm', /Set your ring height/i.test(t) && /65\s*cm/.test(t), t);
@@ -208,7 +210,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const app3 = await openApp({ tables: tables() });
   const p3 = app3.page;
   p3.on('pageerror', e => errs.push(e.message));
-  await p3.waitForSelector('.heavy-card');
+  await heavyFirst(p3);
   await p3.click('.heavy-start');
   await p3.click('.hs-more');
   await shot(p3, '8-lift-menu');
