@@ -6,9 +6,9 @@ Plan: [plan.md](plan.md). Sizes are XS ≤1 section, S 1–2 files, M 3–5 file
 
 ### Task 1: Heavy tables and the `training_log` view (SQL)
 Write `supabase/heavy.sql` and `supabase/training_log.sql` per SPEC-heavy-data.
-- [ ] Both scripts can be re-run safely, and include RLS, `updated_at` triggers, column comments and indexes
-- [ ] `training_log` covers heavy, easy and calf, with `security_invoker`
-- [ ] **Gate:** you run both scripts; `select * from training_log limit 50` returns easy and calf rows
+- [x] Both scripts can be re-run safely, and include RLS, `updated_at` triggers, column comments and indexes
+- [x] `training_log` covers heavy, easy and calf, with `security_invoker`
+- [x] **Gate:** you run both scripts; `select * from training_log limit 50` returns easy and calf rows
 - Verify: SQL reviewed; your query result
 - Files: `supabase/heavy.sql`, `supabase/training_log.sql` · Deps: none · Size: S
 
