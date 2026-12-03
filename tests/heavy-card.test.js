@@ -26,7 +26,7 @@ const tables = {
   check('box squat 51 kg (+1)', /Box squat 51 kg/.test(text), text);
   check('chin-ups ask for a band (none recorded)', /Chin-ups Pick band 2×6–8 not recorded yet/i.test(text), text);
   check('sets shown as 2×5, 1×5+', text.includes('2×5, 1×5+'), text);
-  check('last session date shown', /Last Wed 4 Nov/.test(text), text);
+  check('no last-session date (dropped from Today)', !/Last \w{3} \d/.test(text), text);
   check('start is enabled', await app.page.$eval('.heavy-start', b => !b.disabled && /START/i.test(b.innerText)));
   // Move the failed bench to the earlier session and press to the later one, so bench is next
   await app.page.evaluate(() => {

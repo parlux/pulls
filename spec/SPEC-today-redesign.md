@@ -1,6 +1,34 @@
-# Spec: today-redesign — V1
+# Spec: today-redesign — V2
 
-Status: approved 2026-12-03 · Map: [capability-map.md](capability-map.md) · Mock-ups: https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (Option C)
+Status: V2 approved 2026-12-03 · Map: [capability-map.md](capability-map.md) · Mock-ups: V1 https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (Option C), V2 https://claude.ai/artifact/13h3MLmaQ8zgWWBLqQLMQa (Option A)
+
+## V2: equal tiles (2026-12-03)
+
+V1's single *Up next* card made one program look like the one to do and muted the rest. Training is ad hoc (push-ups when you feel like it, a calf set when you feel like it), so V2 gives every program equal weight.
+
+```
+GREYSKULL                                   ⋯
+┌─ CALF ──────── (2/6) ┐ ┌─ EASY ─────── (3/10) ┐
+│ Weight-shift holds   │ │ Push Ups              │
+│ 6×10s · Loaded       │ │ 3 × 8                 │
+│       CONTINUE       │ │       CONTINUE        │
+└──────────────────────┘ └───────────────────────┘
+┌─ HEAVY · SQUAT DAY ─────────────────────── (0/8) ┐
+│ Bench 36 kg · Box squat 51 kg · Ring rows 60 cm   │  (the existing heavy card)
+│                    START                          │
+└───────────────────────────────────────────────────┘
+```
+
+- **Tiles, fixed positions:** calf and easy strength side by side at the same size, heavy full width below. No *Up next*, *Also today*, *Done* or *Not today* sections, and tiles never move.
+- **Each tile:** name, a progress ring (calf exercises, easy sets, heavy sets), the next exercise and its target, and START / CONTINUE. Tapping anywhere on a tile opens it as before (program page, or the heavy session screen).
+- **Finished or not today:** the tile stays in place, dashed and dimmed, with no button and a green ✓ ring when done. Calf off day reads "Off day"; heavy on a non-lifting day reads "Next Fri · …" and can still be started.
+- **Heavy card:** no last-session date; the ring shows progress.
+- **All done:** "ALL DONE TODAY ✓" shows above the tiles.
+- Everything else in V1 (header menu, program pages, lifting days, logging) is unchanged. The V1 layout below is kept for history.
+
+---
+
+# V1 (superseded layout)
 
 ## Objective
 
