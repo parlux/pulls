@@ -1,6 +1,6 @@
 # Spec: hevy-import — V1
 
-Status: proposed · Map: [capability-map.md](capability-map.md) · Writes to: [SPEC-heavy-data.md](SPEC-heavy-data.md)
+Status: approved 2026-12-03 · Map: [capability-map.md](capability-map.md) · Writes to: [SPEC-heavy-data.md](SPEC-heavy-data.md)
 
 ## Objective
 
@@ -46,7 +46,7 @@ This is right for the normal sessions. About 7 experimental sessions (Aug–Sep 
 ## Field mapping
 
 - **Session id:** a UUID v5 (fixed namespace) built from `hevy:` + `start_time`. **Set id:** built from `hevy:` + `start_time` + `exercise_title` + `set_index`. The same CSV always produces the same ids.
-- **Session columns:** `date` = the local date from `start_time`. `started_at` / `finished_at` = `start_time` / `end_time` in my time zone (open question 1). `day` = null. `program` = `'hevy'`. `source` = `'hevy'`. `note` = the Hevy title.
+- **Session columns:** `date` = the local date from `start_time`. `started_at` / `finished_at` = `start_time` / `end_time` in `Australia/Melbourne`. `day` = null. `program` = `'hevy'`. `source` = `'hevy'`. `note` = the Hevy title.
 - **Set columns:** `position` = the order of the set in the file within the session. `exercise_notes` goes onto the first set of that exercise in the session.
 - **`date` and `timestamp`:** taken from the session start.
 
@@ -82,6 +82,6 @@ The generator is a Python script run in a Claude session (scratchpad, not commit
 - The other Hevy programs and split squats (they can be added later with the same generator).
 - Working out the bands from Hevy numbers or notes.
 
-## Open questions
+## Resolved
 
-1. **Time zone** for `start_time`: which IANA zone (e.g. `Australia/Melbourne`)? Hevy wrote local times without a zone.
+1. Time zone: `Australia/Melbourne`.

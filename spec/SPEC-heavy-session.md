@@ -1,0 +1,105 @@
+# Spec: heavy-session — V1
+
+Status: proposed · Map: [capability-map.md](capability-map.md) · Uses: [SPEC-heavy-program.md](SPEC-heavy-program.md), [SPEC-heavy-data.md](SPEC-heavy-data.md) · Mock-ups: https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (bottom section)
+
+## Objective
+
+The screen I use at the gym. It shows the next set with the plates already worked out, I lift, tap once, rest, and repeat. No decisions unless I want to make one. It replaces Hevy for heavy days.
+
+## Entry point (until `today-redesign`)
+
+A **Heavy** card at the top of the current Today page: "Day: Seated press 14 · Box squat 34 · Chin-ups", plus a **Start** button.
+- If a session is already in progress, the button says **Resume**.
+- `today-redesign` later moves this into the *Up next* card, and the session screen itself doesn't change.
+
+## The session screen (full screen, above the tab bar)
+
+**Header:** back, then the exercise position (e.g. `1 / 3`), then the elapsed time.
+
+**Body:** one exercise at a time, in program order (upper → lower → pull), each with this set list:
+- Warm-ups from `heavy-program`. Squat days start with **assisted full-depth squats ×5** and **overcoming back squats 3 × 6 s**.
+- Working sets with their targets.
+- Logged sets are shown dimmed with a tick, and the **current set** is highlighted.
+
+**Current set panel:**
+- **Barbell sets:** weight, then a **plate diagram for one side** plus a text list (e.g. "Each side: 10 · 2.5 · 0.5"). If the weight can't be loaded, it says so and offers the nearest weight that can.
+- **Chin-ups:** band pills (`CHINUP_BANDS`), defaulting to the band I used last time.
+- **Inverted row:** the bar height, with a stepper; the first time it asks for the height.
+- **Timed sets** (overcoming back squat): opens the existing full-screen **hold timer** (tap to start, tap to stop), which logs the seconds.
+
+**Log button:** one big button.
+- **Fixed-rep sets** (warm-ups, the first two work sets): "Done · 5 reps". A −/+ stepper sits beside it for when I fall short.
+- **Rep-range sets** (chin-ups and rows, 6–8 to failure): a rep picker.
+- **AMRAP sets:** a rep grid (1–20+). Logging shows the result:
+  - "Next box squat: 35 kg (+1)", or "Reset: 36 kg", or
+  - on 10+ reps, the **double jump** toggle with the program's default.
+
+Logging saves straight away, even offline, through the existing sync. The session row is created at the first logged set.
+
+## Rest
+
+A **count-up** timer starts when a set is logged and shows under the current set:
+- "Ready" cue at **2:00**
+- Highlighted after **6:00**
+- No sound, and no auto-advance
+
+If the screen is left open, it keeps counting.
+
+## In-session changes
+
+| Action | Effect |
+|---|---|
+| **Change weight** | Sets today's working weight for this lift. Warm-ups that haven't been done are recalculated. The weight actually lifted is what carries forward (per heavy-program). |
+| **Swap lift** | Pick an alternative in the same family: seated ↔ standing press, box ↔ back squat. The alternative uses its own history and target, and asks for a weight if it has none. |
+| **Skip** | Skip this set, or the rest of this exercise. Nothing is logged for skipped sets, and an untouched lift keeps its target for next time. |
+| **Edit a logged set** | Tap it to change the reps, weight, band or height, or to delete it. |
+
+## Finishing
+
+**Finish** sets `finished_at` and shows a summary: each lift's working sets, AMRAP reps, and what's next for each lift (the same calculation as Today's card). There's an optional session note.
+
+- **Leaving without finishing:** the session stays in progress. Reopening the app shows **Resume**. A session left open overnight auto-finishes on next launch, ending at its last logged set.
+- **Discard:** deletes the session, and asks for confirmation first in the app.
+
+## Screen
+
+The screen stays awake while a session is open (Wake Lock API, silently ignored where unsupported).
+
+## Commands, structure, style
+
+Same as the other modules: everything goes in `index.html`, using the existing sheet, pill, stepper and hold-timer components and the app's tokens. No new dependencies. Bump `CACHE` in `sw.js`.
+
+## Testing strategy
+
+A Playwright script (scratchpad), at phone size, with Supabase mocked:
+1. Load the imported fixture history. Today's Heavy card shows press 14 → box squat 34 → chin-ups.
+2. Run a full squat-day session: warm-ups, the hold timer for the overcoming squats, work sets, and AMRAP 11. Check the logged rows (kinds, weights, positions) and the next target of 35.
+3. Reload mid-session: it resumes on the right set. Go offline, log a set, come back online: it syncs.
+4. Change weight, swap, skip and edit each produce the rows I'd expect.
+5. Take screenshots of each state for me to look over.
+
+## Boundaries
+
+- **Always:** keep logging to one tap for planned sets; keep every action working offline.
+- **Ask first:** sounds, notifications or vibration; anything that changes logged history on its own other than the overnight auto-finish.
+- **Never:** block logging on sync; lose an in-progress session on reload.
+
+## Success criteria
+
+1. A whole session can be done using only the log button. Everything is offline-safe.
+2. Plates are shown for every barbell set and are correct for my plates.
+3. Reload or close mid-session loses nothing.
+4. After an AMRAP set I can see the next weight before I leave the lift.
+5. Swap, change weight, skip and edit all work and are reflected in the next target.
+
+## Out of scope (deferred)
+
+- Sounds, vibration and notifications for rest.
+- Apple Health or other exports.
+- A plate setup that changes per lift.
+- Editing past sessions outside the session screen (`stats` will cover history).
+
+## Open questions
+
+1. **Overnight auto-finish:** is that right, or should an unfinished session just stay open until I finish it?
+2. **Warm-up logging:** one tap per warm-up set (as specced), or a single "warm-ups done" tap per lift?
