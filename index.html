@@ -1680,7 +1680,7 @@ const HEAVY_PROGRAM = {
   lowerCycle: ['box-squat', 'deadlift', 'box-squat'], // squat, deadlift, squat, repeat
   pullFor: { bench: 'inverted-row', press: 'chin-up' }, // pull lift follows the upper lift's family
   ringStepCm: 5, ringMinCm: 10,
-  bands: ['Purple + Orange', 'Purple + Red', 'Purple', 'Orange', 'Red'], // heaviest assist first
+  bands: ['Purple + Orange + Red', 'Purple + Orange', 'Purple + Red', 'Purple', 'Orange', 'Red'], // most assist first
   lifts: {
     'bench':          { family: 'bench',    label: 'Bench',          sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper' },
     'seated-press':   { family: 'press',    label: 'Seated press',   sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper', alt: 'standing-press' },
@@ -2040,6 +2040,7 @@ function hsPlatesHtml(kg) {
 }
 
 const hsBandText = bd => bd === 'None' ? 'No band' : bd;
+const hsBandColor = bd => CHINUP_BANDS.find(x => x.name === bd)?.color || (bd === 'Purple + Orange + Red' ? '#f07ac0' : 'var(--muted)');
 function hsSetText(slot, logged) {
   const s = logged || slot;
   if (slot.seconds != null) return `${s.seconds} s`;
@@ -2263,7 +2264,7 @@ function hsMenuHtml(plan) {
       ${x.weightKg != null ? step('weightKg', 'kg') : ''}
       ${x.ringHeightCm != null ? step('ringHeightCm', 'ring cm', HEAVY_PROGRAM.ringStepCm) : ''}
       ${x.exercise === 'chin-up' ? `<div class="hs-bands">${[...HEAVY_PROGRAM.bands, 'None'].map(bd =>
-        `<button class="pill${d.band === bd ? ' active' : ''}" style="--band:${CHINUP_BANDS.find(c => c.name === bd)?.color || 'var(--muted)'}" onclick='hsEditSet("band", ${JSON.stringify(bd)})'><i></i>${h(hsBandText(bd))}</button>`).join('')}</div>` : ''}
+        `<button class="pill${d.band === bd ? ' active' : ''}" style="--band:${hsBandColor(bd)}" onclick='hsEditSet("band", ${JSON.stringify(bd)})'><i></i>${h(hsBandText(bd))}</button>`).join('')}</div>` : ''}
       ${x.seconds != null ? step('seconds', 'seconds') : step('reps', 'reps')}
       <button class="card-log-btn hs-log" onclick="hsSaveEdit()">SAVE</button>
       <button class="hs-secondary danger" onclick="hsDeleteSet()">Delete this set</button>`;
@@ -2409,7 +2410,7 @@ function hsPanelHtml(plan, cur, blk) {
     <button class="hs-secondary hs-timer-btn" onclick="hsStartHold()">▶ START ${slot.seconds} S TIMER</button>`;
   else if (main && blk.family === 'chin') load = `${blk.needs ? '<div class="hs-ask">Pick the band you\'re using</div>' : ''}
     <div class="hs-bands">${[...HEAVY_PROGRAM.bands, 'None'].map(bd => {
-      const c = CHINUP_BANDS.find(x => x.name === bd)?.color || 'var(--muted)';
+      const c = hsBandColor(bd);
       return `<button class="pill${d.band === bd ? ' active' : ''}" style="--band:${c}" onclick='hsSetDraft("band", ${JSON.stringify(bd)})'><i></i>${h(hsBandText(bd))}</button>`;
     }).join('')}</div>`;
   else if (main && blk.family === 'row') load = `${blk.needs ? '<div class="hs-ask">Set your ring height</div>' : ''}

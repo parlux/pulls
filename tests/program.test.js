@@ -61,6 +61,8 @@ reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Purple' }, { r: 8, b
 check('chin-ups: both sets at 8 → next lighter band', target('chin-up').band === 'Orange');
 reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Purple' }, { r: 7, band: 'Purple' }]]]);
 check('chin-ups: short of 8 → same band', target('chin-up').band === 'Purple');
+reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Purple + Orange + Red' }, { r: 8, band: 'Purple + Orange + Red' }]]]);
+check('chin-ups: 2×8 on all three bands → Purple + Orange', target('chin-up').band === 'Purple + Orange');
 reset(); session('2026-01-05', [['chin-up', [{ r: 8 }, { r: 8 }]]]);
 check('chin-ups with no band recorded → ask', target('chin-up').needsStart && target('chin-up').band === null);
 reset(); session('2026-01-05', [['inverted-row', [{ r: 8, h: 60 }, { r: 9, h: 60 }]]]);

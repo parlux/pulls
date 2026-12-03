@@ -94,7 +94,8 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await page.click('.hs-pill:nth-child(3)');
   t = await text(page, '.hs-panel');
   check('chin-ups ask for a band', /Pick the band/i.test(t), t);
-  await page.click('.hs-bands .pill:nth-child(3)'); // Purple
+  check('band buttons start with all three bands', /^Purple \+ Orange \+ Red/.test(await text(page, '.hs-bands')), await text(page, '.hs-bands'));
+  await page.click('.hs-bands .pill:text-is("Purple")');
   await tapLog(page, 1);
   const chin = (await logged(page)).filter(x => x.exercise === 'chin-up');
   check('chin-up saved with its band and reps', chin.length === 1 && chin[0].band === 'Purple' && chin[0].reps === 8 && chin[0].weightKg == null, JSON.stringify(chin));
@@ -156,7 +157,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('box squat 51 × 11 → next 52 (+1), double jump off by default', /Next box squat: 52 kg \(\+1\)/.test(t) && !(await p2.isChecked('.hs-double input')), t);
   // Chin-ups: band pick then 2 sets of 8 → lighter band next time
   await p2.click('.hs-panel .card-log-btn');
-  await p2.click('.hs-bands .pill:nth-child(3)');
+  await p2.click('.hs-bands .pill:text-is("Purple")');
   await tapLog(p2, 2);
   t = await text(p2, '.hs-panel');
   check('chin-ups 2×8 on Purple → Orange next time', /All sets done/i.test(t) && /Orange \(lighter band\)/.test(t), t);
