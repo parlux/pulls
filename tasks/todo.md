@@ -14,8 +14,8 @@ Write `supabase/heavy.sql` and `supabase/training_log.sql` per SPEC-heavy-data.
 
 ### Task 2: Sync heavy sessions and sets
 Add `heavySessions` and `heavySets` to `SYNC_TABLES` (sessions first), with caches, field builders, normalisers, and cascading delete.
-- [ ] Rows created offline are saved locally, survive a reload, and push with the spec's columns, sessions first
-- [ ] Push bodies for the existing tables are unchanged (regression check)
+- [x] Rows created offline are saved locally, survive a reload, and push with the spec's columns, sessions first
+- [x] Push bodies for the existing tables are unchanged (regression check)
 - Verify: `node tests/sync.test.js` (Playwright, mocked Supabase)
 - Files: `index.html`, `sw.js`, `tests/sync.test.js` · Deps: 1 (run) · Size: S
 

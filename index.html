@@ -839,6 +839,8 @@ const CACHE_KEY = 'greyskull_v2_cache';
 const CALF_CACHE_KEY = 'greyskull_calf_v1_cache';
 const TARGETS_CACHE_KEY = 'greyskull_targets_v1_cache';
 const CHECKINS_CACHE_KEY = 'greyskull_checkins_v1_cache';
+const HEAVY_SESSIONS_CACHE_KEY = 'greyskull_heavy_sessions_v1_cache';
+const HEAVY_SETS_CACHE_KEY = 'greyskull_heavy_sets_v1_cache';
 // One-time move of the cached Airtable data to Supabase (see migrateFromAirtable)
 const LEGACY_AT_TOKEN_KEY = 'greyskull_at_token';
 const MIGRATED_KEY = 'greyskull_sb_migrated_v1';
@@ -1178,6 +1180,8 @@ let historyFilter = 'all'; // 'all' | 'workouts' | 'calf'
 let calfLogs = [];
 let targets = []; // { id, exercise, sets, reps, effectiveDate, timestamp }, newest first
 let checkins = []; // { id, habit, date, note, timestamp }, newest first; a row means done that day
+let heavySessions = []; // GreySkull workouts, newest first (see HEAVY TRAINING DATA)
+let heavySets = [];     // one per set, newest first
 let calfCharts = {};
 let calfDay = '';        // date shown on the Calf tab
 let calfDaySetOn = '';   // real date when calfDay was chosen; a new day resets the tab to today
@@ -1435,6 +1439,114 @@ function buildCheckinFields(c) {
   };
 }
 
+// ─── HEAVY TRAINING DATA ──────────────────────────────────────────────────────
+// GreySkull LP: heavy_sessions (one per workout) and heavy_sets (one per set).
+// Needs supabase/heavy.sql. Spec: spec/SPEC-heavy-data.md.
+async function fetchAllHeavySessions(signal, since) {
+  return (await fetchRecords('heavy_sessions', signal, since)).map(r => ({
+    id: r.id,
+    date: r.date || '',
+    startedAt: tsIn(r.started_at),
+    finishedAt: tsIn(r.finished_at),
+    day: r.day || '',
+    program: r.program || '',
+    note: r.note || '',
+    source: r.source || 'app',
+    timestamp: tsIn(r.timestamp),
+  }));
+}
+
+function buildHeavySessionFields(r) {
+  return {
+    date: dateOrNull(r.date),
+    started_at: tsOrNull(r.startedAt),
+    finished_at: tsOrNull(r.finishedAt),
+    day: r.day || null,
+    program: r.program || null,
+    note: r.note || '',
+    source: r.source || 'app',
+    timestamp: tsOrNull(r.timestamp),
+  };
+}
+
+async function fetchAllHeavySets(signal, since) {
+  return (await fetchRecords('heavy_sets', signal, since)).map(r => ({
+    id: r.id,
+    sessionId: r.session_id,
+    date: r.date || '',
+    exercise: r.exercise || '',
+    lift: r.lift || '',
+    position: r.position ?? 0,
+    kind: r.kind || 'work',
+    weightKg: r.weight_kg == null ? null : Number(r.weight_kg),
+    reps: r.reps ?? null,
+    seconds: r.seconds ?? null,
+    band: r.band || '',
+    ringHeightCm: r.ring_height_cm ?? null,
+    targetWeightKg: r.target_weight_kg == null ? null : Number(r.target_weight_kg),
+    targetReps: r.target_reps ?? null,
+    note: r.note || '',
+    timestamp: tsIn(r.timestamp),
+  }));
+}
+
+function buildHeavySetFields(s) {
+  return {
+    session_id: s.sessionId,
+    date: dateOrNull(s.date),
+    exercise: s.exercise,
+    lift: s.lift,
+    position: intOrNull(s.position) ?? 0,
+    kind: s.kind,
+    weight_kg: numOrNull(s.weightKg),
+    reps: intOrNull(s.reps),
+    seconds: intOrNull(s.seconds),
+    band: s.band || null,
+    ring_height_cm: intOrNull(s.ringHeightCm),
+    target_weight_kg: numOrNull(s.targetWeightKg),
+    target_reps: intOrNull(s.targetReps),
+    note: s.note || '',
+    timestamp: tsOrNull(s.timestamp),
+  };
+}
+
+// Local-first writes for heavy training (sessions push before sets; see SYNC_TABLES order)
+function saveHeavyRows(name, rows) {
+  if (!rows.length) return;
+  abortLoad();
+  const t = SYNC_TABLES[name];
+  const list = t.get();
+  rows.forEach(r => {
+    markPending(r);
+    const i = list.findIndex(x => x.id === r.id);
+    if (i >= 0) list[i] = r; else list.unshift(r);
+  });
+  saveTableCache(name);
+  pushPending();
+}
+const saveHeavySession = r => saveHeavyRows('heavySessions', [r]);
+const saveHeavySets = rows => saveHeavyRows('heavySets', rows);
+
+function deleteHeavySets(ids) {
+  if (!ids.length) return;
+  abortLoad();
+  const gone = new Set(ids);
+  heavySets = heavySets.filter(s => !gone.has(s.id));
+  ids.forEach(id => queueDelete('heavySets', id));
+  saveTableCache('heavySets');
+  pushPending();
+}
+
+// Deleting a session takes its sets with it (no foreign key in the database)
+function deleteHeavySession(id) {
+  deleteHeavySets(heavySets.filter(s => s.sessionId === id).map(s => s.id));
+  abortLoad();
+  heavySessions = heavySessions.filter(r => r.id !== id);
+  queueDelete('heavySessions', id);
+  saveTableCache('heavySessions');
+  pushPending();
+}
+
 // ─── LOCAL-FIRST WRITES ───────────────────────────────────────────────────────
 // Writes land in local state and the cache straight away, flagged `pending` (an edit
 // stamp), and pushPending() upserts them to Supabase in batches. Ids are UUIDs made on
@@ -1446,6 +1558,9 @@ const SYNC_TABLES = {
   calf:    { table: 'calf_rehab', cacheKey: CALF_CACHE_KEY,    fields: buildCalfFields,   get: () => calfLogs, set: v => { calfLogs = v; } },
   targets: { table: 'targets',    cacheKey: TARGETS_CACHE_KEY, fields: buildTargetFields, get: () => targets,  set: v => { targets = v; } },
   checkins: { table: 'checkins', cacheKey: CHECKINS_CACHE_KEY, fields: buildCheckinFields, get: () => checkins, set: v => { checkins = v; } },
+  // Sessions before sets, so a session row always lands first
+  heavySessions: { table: 'heavy_sessions', cacheKey: HEAVY_SESSIONS_CACHE_KEY, fields: buildHeavySessionFields, get: () => heavySessions, set: v => { heavySessions = v; } },
+  heavySets:     { table: 'heavy_sets',     cacheKey: HEAVY_SETS_CACHE_KEY,     fields: buildHeavySetFields,     get: () => heavySets,     set: v => { heavySets = v; } },
 };
 
 let pendingDeletes = [];
@@ -1693,7 +1808,12 @@ function loadCache() {
   if (targetsCached) targets = JSON.parse(targetsCached);
   const checkinsCached = localStorage.getItem(CHECKINS_CACHE_KEY);
   if (checkinsCached) checkins = JSON.parse(checkinsCached);
-  return !!(cached && calfCached && targetsCached && checkinsCached);
+  // Heavy training caches are new: a device without them does one full sync to fill them
+  const heavySessionsCached = localStorage.getItem(HEAVY_SESSIONS_CACHE_KEY);
+  if (heavySessionsCached) heavySessions = JSON.parse(heavySessionsCached);
+  const heavySetsCached = localStorage.getItem(HEAVY_SETS_CACHE_KEY);
+  if (heavySetsCached) heavySets = JSON.parse(heavySetsCached);
+  return !!(cached && calfCached && targetsCached && checkinsCached && heavySessionsCached && heavySetsCached);
 }
 
 // Updated records replace their cached copies; result stays newest first
@@ -1741,11 +1861,13 @@ async function sync(meta, full) {
   let fetchedTargets = false;
   try {
     if (full) {
-      const [newLogs, newCalfLogs, newTargets, newCheckins] = await Promise.all([
+      const [newLogs, newCalfLogs, newTargets, newCheckins, newHeavySessions, newHeavySets] = await Promise.all([
         fetchAllLogs(controller.signal),
         fetchAllCalfLogs(controller.signal),
         fetchAllTargets(controller.signal),
         fetchAllCheckins(controller.signal),
+        fetchAllHeavySessions(controller.signal),
+        fetchAllHeavySets(controller.signal),
       ]);
       if (controller.signal.aborted) return false;
       // A push that landed mid-fetch made records the fetch can't have seen, so merge instead
@@ -1755,19 +1877,25 @@ async function sync(meta, full) {
       targets = mergeFetched('targets', newTargets, full);
       fetchedTargets = true;
       checkins = mergeFetched('checkins', newCheckins, full);
+      heavySessions = mergeFetched('heavySessions', newHeavySessions, full);
+      heavySets = mergeFetched('heavySets', newHeavySets, full);
       cacheComplete = true;
     } else {
       // Seconds precision keeps the formula's date string simple
       const since = new Date(Date.parse(meta.lastSync) - SYNC_OVERLAP_MS).toISOString().slice(0, 19) + 'Z';
-      const [newLogs, newCalfLogs, newCheckins] = await Promise.all([
+      const [newLogs, newCalfLogs, newCheckins, newHeavySessions, newHeavySets] = await Promise.all([
         fetchAllLogs(controller.signal, since),
         fetchAllCalfLogs(controller.signal, since),
         fetchAllCheckins(controller.signal, since),
+        fetchAllHeavySessions(controller.signal, since),
+        fetchAllHeavySets(controller.signal, since),
       ]);
       if (controller.signal.aborted) return false;
       logs = mergeFetched('logs', newLogs, false);
       calfLogs = mergeFetched('calf', newCalfLogs, false);
       checkins = mergeFetched('checkins', newCheckins, false);
+      heavySessions = mergeFetched('heavySessions', newHeavySessions, false);
+      heavySets = mergeFetched('heavySets', newHeavySets, false);
     }
     const unsent = pendingCount();
     setSync(unsent ? 'err' : 'ok', unsent ? offlineLabel() : 'Synced ✓');
@@ -1775,6 +1903,8 @@ async function sync(meta, full) {
     localStorage.setItem(CALF_CACHE_KEY, JSON.stringify(calfLogs));
     localStorage.setItem(TARGETS_CACHE_KEY, JSON.stringify(targets));
     localStorage.setItem(CHECKINS_CACHE_KEY, JSON.stringify(checkins));
+    localStorage.setItem(HEAVY_SESSIONS_CACHE_KEY, JSON.stringify(heavySessions));
+    localStorage.setItem(HEAVY_SETS_CACHE_KEY, JSON.stringify(heavySets));
     localStorage.setItem(SYNC_META_KEY, JSON.stringify({ lastSync: startedAt, lastFull: full ? startedAt : meta.lastFull }));
   } catch (e) {
     if (controller.signal.aborted) return false;

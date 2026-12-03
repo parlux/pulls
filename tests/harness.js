@@ -1,0 +1,76 @@
+// Test harness: serves a copy of the app over http and mocks Supabase, so tests run offline.
+// Plain Node + the sandbox's preinstalled Playwright; no package.json needed. Run: node tests/<name>.test.js
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const ROOT = path.join(__dirname, '..');
+const SB = 'https://einebidktyptvgltctfi.supabase.co';
+
+// html: optional override of index.html contents (e.g. an older version for comparisons)
+function serve(html) {
+  const server = http.createServer((req, res) => {
+    const url = decodeURIComponent(req.url.split('?')[0]);
+    if (url === '/' || url === '/index.html') {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      return res.end(html ?? fs.readFileSync(path.join(ROOT, 'index.html')));
+    }
+    const file = path.join(ROOT, url);
+    if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200);
+    res.end(fs.readFileSync(file));
+  });
+  return new Promise(r => server.listen(0, () => r(server)));
+}
+
+// tables: { tableName: [rows] } served on GET. Records every request; `online` toggles failures.
+async function openApp({ html, tables = {}, signedIn = true, viewport = { width: 390, height: 844 } } = {}) {
+  const server = await serve(html);
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const state = { online: true, requests: [], tables };
+  page.on('dialog', d => d.dismiss());
+  await context.route(/cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await context.route(SB + '/**', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const table = url.pathname.replace('/rest/v1/', '');
+    state.requests.push({ method: req.method(), table, search: url.search, body: req.postData() });
+    if (!state.online) return route.abort('internetdisconnected');
+    if (req.method() === 'GET') {
+      const offset = Number(url.searchParams.get('offset') || 0);
+      const rows = offset ? [] : (state.tables[table] || []);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+    }
+    return route.fulfill({ status: 201, body: '' });
+  });
+  if (signedIn) {
+    await context.addInitScript(() => {
+      if (!localStorage.getItem('greyskull_sb_session_v1')) localStorage.setItem('greyskull_sb_session_v1', JSON.stringify({
+        access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, email: 'test@example.com' }));
+      localStorage.setItem('greyskull_sb_migrated_v1', '2026-01-01T00:00:00Z');
+    });
+  }
+  const port = server.address().port;
+  await page.goto(`http://localhost:${port}/`);
+  await page.waitForFunction(() => document.getElementById('syncLabel')?.textContent.includes('✓'), null, { timeout: 15000 });
+  return {
+    page, state, port,
+    posts: table => state.requests.filter(r => r.method === 'POST' && (!table || r.table === table)),
+    close: async () => { await browser.close(); server.close(); },
+  };
+}
+
+let failures = 0;
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || !detail ? '' : '\n      ' + detail}`);
+  if (!ok) failures++;
+}
+function done() {
+  console.log(failures ? `\n${failures} failed` : '\nall passed');
+  process.exit(failures ? 1 : 0);
+}
+
+module.exports = { openApp, check, done, ROOT };
