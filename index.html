@@ -2028,7 +2028,8 @@ function renderToday() {
 // work sets from 50, so changing the working weight (and so the warm-ups) never moves a work set.
 const HS_OVERRIDES_KEY = 'greyskull_heavy_overrides_v1'; // { [sessionId | 'pending']: { swaps, weights, bands, rings, skips } }
 const HS_WORK_POS = 50;
-const HS_REST_READY_S = 120, HS_REST_LONG_S = 360;
+// Rest is ready at 3:00 after a work or AMRAP set of a barbell lift, 2:00 after anything else; highlighted after 6:00
+const HS_REST_READY_S = 120, HS_REST_MAIN_S = 180, HS_REST_LONG_S = 360;
 let hsOpen = false;
 let hsBlock = 0;      // which lift is shown
 let hsPick = null;    // { b, pos } when a set was tapped out of order
@@ -2505,9 +2506,11 @@ function hsTickClock() {
     rest.hidden = !last || !hsTotals(plan).left;
     if (!rest.hidden) {
       const secs = (Date.now() - last) / 1000;
-      const st = secs >= HS_REST_LONG_S ? 'long' : secs >= HS_REST_READY_S ? 'ready' : '';
+      const lastSet = plan.logged.reduce((a, x) => !a || Date.parse(x.timestamp) > Date.parse(a.timestamp) ? x : a, null);
+      const ready = lastSet && lastSet.kind !== 'warmup' && lastSet.weightKg != null ? HS_REST_MAIN_S : HS_REST_READY_S;
+      const st = secs >= HS_REST_LONG_S ? 'long' : secs >= ready ? 'ready' : '';
       rest.className = `hs-rest ${st}`;
-      rest.innerHTML = `<span>Rest</span><b>${fmtClock(secs)}</b><span>${st === 'long' ? 'over 6:00' : st === 'ready' ? 'ready when you are' : 'ready at 2:00'}</span>`;
+      rest.innerHTML = `<span>Rest</span><b>${fmtClock(secs)}</b><span>${st === 'long' ? 'over 6:00' : st === 'ready' ? 'ready when you are' : `ready at ${fmtClock(ready)}`}</span>`;
     }
   }
   const el = document.getElementById('hsElapsed');

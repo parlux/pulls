@@ -67,6 +67,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await page.waitForTimeout(2100); // the clock redraws once a second
   t = await text(page, '#hsRest');
   check('rest timer counts up from the last set', /Rest 0:0[1-3]/.test(t), t);
+  check('after a warm-up, rest is ready at 2:00', /ready at 2:00/.test(t), t);
   await shot(page, '3-squat-prep');
 
   // ── Reload mid-session: resumes on the same set ──
@@ -151,6 +152,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('hold timer logs the overcoming push in seconds', push && push.seconds === 6 && push.reps == null && push.kind === 'warmup' && push.position === 201, JSON.stringify(push));
   check('hold timer closes back to the session', !(await p2.isVisible('#holdTimer.open')) && /Overcoming back squat/.test(await text(p2, '.hs-cur-head')));
   await tapLog(p2, 9);
+  check('after a main work set, rest is ready at 3:00', /ready at 3:00/.test(await text(p2, '#hsRest')), await text(p2, '#hsRest'));
   await p2.click('.hs-grid button:nth-child(11)');
   await tapLog(p2, 1);
   t = await text(p2, '.hs-panel');

@@ -39,7 +39,7 @@ Logging saves straight away, even offline, through the existing sync. The sessio
 ## Rest
 
 A **count-up** timer starts when a set is logged and shows under the current set:
-- "Ready" cue at **2:00**
+- "Ready" cue at **3:00** after a work or AMRAP set of a barbell lift, **2:00** after anything else (warm-ups, chin-ups, rows). Changed 2026-12-03.
 - Highlighted after **6:00**
 - No sound, and no auto-advance
 
