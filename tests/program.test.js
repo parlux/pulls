@@ -91,10 +91,10 @@ check('first ever session: bench, squat, ring rows, all asking for a start', nex
 
 // ── Warm-ups ──
 const w = (ex, kg) => P.warmups(ex, kg).map(s => s.seconds ? `${s.exercise}:${s.seconds}s` : s.weightKg == null ? `${s.exercise}x${s.reps}` : `${s.weightKg}x${s.reps}`).join(' ');
-check('squat 40: prep (separate), then the standard bar x8, 50% x5, 80% x3', w('box-squat', 40) === 'squat-assisted-full-depthx5 back-squat-overcoming:6s back-squat-overcoming:6s back-squat-overcoming:6s 8x8 20x5 32x3', w('box-squat', 40));
-check('press 14: bar x8, 11x3 (50% is under the bar)', w('seated-press', 14) === '8x8 11x3', w('seated-press', 14));
-check('deadlift 60: the same standard ramp, 8x8 30x5 48x3', w('deadlift', 60) === '8x8 30x5 48x3', w('deadlift', 60));
-check('bench 10: no step repeats or reaches the working weight', w('bench', 10) === '8x8', w('bench', 10));
+check('squat 40: prep (separate), then the standard 50% x5, 80% x3', w('box-squat', 40) === 'squat-assisted-full-depthx5 back-squat-overcoming:6s back-squat-overcoming:6s back-squat-overcoming:6s 20x5 32x3', w('box-squat', 40));
+check('press 14: 50% is under the bar, so the bar x5, then 11x3', w('seated-press', 14) === '8x5 11x3', w('seated-press', 14));
+check('deadlift 60: the same standard ramp, 30x5 48x3', w('deadlift', 60) === '30x5 48x3', w('deadlift', 60));
+check('bench 10: no step repeats or reaches the working weight', w('bench', 10) === '8x5', w('bench', 10));
 check('ring rows and chin-ups: no warm-ups', P.warmups('inverted-row', 0).length === 0 && P.warmups('chin-up', 0).length === 0);
 
 done();

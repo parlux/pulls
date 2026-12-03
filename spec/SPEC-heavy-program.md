@@ -51,7 +51,7 @@ For the 6–8 lifts (double progression, my own rule, since the book gives sets 
 
 ### Warm-ups (one standard ramp for every barbell lift; changed 2026-12-03)
 
-**bar ×8 → 50% ×5 → 80% ×3**, for bench, press, squat and deadlift alike. Rounded to the nearest loadable weight, and dropped if under the bar, the same as the previous step, or at the working weight (so light lifts get fewer).
+**50% ×5 → 80% ×3** of the working weight, for bench, press, squat and deadlift alike. No fixed empty-bar set: "empty bar" in programs assumes a 20 kg bar, and the 8 kg bar here would be anywhere from 17% to 57% of the working weight. The bar is only the floor (a 50% step under 8 kg uses the bar). Rounded to the nearest loadable weight; a repeated step, or one at the working weight, is dropped.
 
 Squat days also have their own prep, kept separate and done first: assisted full-depth squats ×5, then overcoming back squats 3 × 6 s pushes. Chin-ups and ring rows have no warm-up.
 

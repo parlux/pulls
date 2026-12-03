@@ -1726,10 +1726,11 @@ const HEAVY_PROGRAM = {
     'chin-up':        { family: 'chin',     label: 'Chin-ups',       sets: ['6-8', '6-8'], progress: 'band' },
     'inverted-row':   { family: 'row',      label: 'Ring rows',      sets: ['6-8', '6-8'], progress: 'ring' },
   },
-  // One standard warm-up for every barbell lift: [fraction of working weight | 'bar', reps, times].
+  // One standard warm-up for every barbell lift, as fractions of the working weight: [fraction, reps, times].
   // A light set, then a heavier one near 80%, which the research says matters most (Ribeiro et al. 2020;
-  // Stronger by Science). Steps under the bar, repeated, or at the working weight are dropped.
-  warmup: [['bar', 8, 1], [0.50, 5, 1], [0.80, 3, 1]],
+  // Stronger by Science). No fixed empty-bar set: the bar (8 kg) is only the floor. Repeats, or a step at the
+  // working weight, are dropped.
+  warmup: [[0.50, 5, 1], [0.80, 3, 1]],
   // Squat-day prep, kept separate and done before the squat's barbell warm-up
   squatPrep: [
     { exercise: 'squat-assisted-full-depth', label: 'Assisted full-depth squats', reps: 5, times: 1 },

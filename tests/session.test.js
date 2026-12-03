@@ -32,8 +32,8 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('session screen opens full screen', await page.isVisible('#heavySession'));
   let t = await text(page, '#heavySession');
   check('titled squat day, seated press first', /SQUAT DAY/.test(t) && /Seated press/.test(t), t);
-  check('press uses the standard warm-up: bar×8, 50%×5, 80%×3', /8 kg × 8 .*13 kg × 5 .*21 kg × 3 .*26 kg × 5 .*26 kg × 5 .*26 kg × 5\+/.test(t), t);
-  check('plates shown for the bar', /Empty bar/.test(t), t);
+  check('press uses the standard warm-up: 50%×5, 80%×3', /Warm-up 13 kg × 5 Warm-up 21 kg × 3 Work 26 kg × 5 Work 26 kg × 5 Last set 26 kg × 5\+/.test(t), t);
+  check('plates shown for the first warm-up (13 kg → 2.5 each side)', /Each side: 2\.5/.test(t), t);
   check('nothing saved before the first set', app.posts('heavy_sessions').length === 0);
   await shot(page, '1-start');
 
@@ -41,16 +41,16 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await tapLog(page, 1);
   const rows1 = await logged(page);
   check('first set creates the session row', (await page.evaluate(() => !!activeHeavySession())) && rows1.length === 1);
-  check('warm-up saved with weight, reps, position, target', rows1[0] && rows1[0].weightKg === 8 && rows1[0].reps === 8 && rows1[0].position === 100 && rows1[0].kind === 'warmup' && rows1[0].targetWeightKg === 8, JSON.stringify(rows1[0]));
+  check('warm-up saved with weight, reps, position, target', rows1[0] && rows1[0].weightKg === 13 && rows1[0].reps === 5 && rows1[0].position === 100 && rows1[0].kind === 'warmup' && rows1[0].targetWeightKg === 13, JSON.stringify(rows1[0]));
   t = await text(page, '.hs-panel');
-  check('next set shows its plates (13 kg → 2.5 each side)', /13\s*kg/.test(t) && /Each side: 2\.5/.test(t), t);
-  await tapLog(page, 4);
+  check('next set shows its plates (21 kg → 5 + 1.5 each side)', /21\s*kg/.test(t) && /Each side: 5 · 1\.5/.test(t), t);
+  await tapLog(page, 3);
   t = await text(page, '.hs-panel');
   check('reaches the AMRAP set with only the log button', /Last set/i.test(t) && /26/.test(t), t);
   await shot(page, '2-amrap');
   await tapLog(page, 1);
   const press = (await logged(page)).filter(x => x.exercise === 'seated-press');
-  check('all 6 press sets saved, work sets at 150–152', press.length === 6 && press.slice(3).map(x => x.position).join() === '150,151,152' && press[5].kind === 'amrap', press.map(x => x.position).join());
+  check('all 5 press sets saved, work sets at 150–152', press.length === 5 && press.slice(2).map(x => x.position).join() === '150,151,152' && press[4].kind === 'amrap', press.map(x => x.position).join());
 
   t = await text(page, '.hs-panel');
   check('stays on the press after its AMRAP, showing next weight', /Seated press done/i.test(t) && /Next seated press: 27 kg \(\+1\)/.test(t) && !/Double jump/i.test(t), t);
@@ -125,7 +125,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   p2.on('pageerror', e => errs.push(e.message));
   await heavyFirst(p2);
   await p2.click('.heavy-start');
-  await tapLog(p2, 5);
+  await tapLog(p2, 4);
   check('AMRAP shows a rep grid', await p2.isVisible('.hs-grid'));
   await p2.click('.hs-grid button:nth-child(10)');
   await shot(p2, '5-amrap-grid');
@@ -151,7 +151,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const push = (await logged(p2)).find(x => x.exercise === 'back-squat-overcoming');
   check('hold timer logs the overcoming push in seconds', push && push.seconds === 6 && push.reps == null && push.kind === 'warmup' && push.position === 201, JSON.stringify(push));
   check('hold timer closes back to the session', !(await p2.isVisible('#holdTimer.open')) && /Overcoming back squat/.test(await text(p2, '.hs-cur-head')));
-  await tapLog(p2, 7);
+  await tapLog(p2, 6);
   check('after a main work set, rest is ready at 3:00', /ready at 3:00/.test(await text(p2, '#hsRest')), await text(p2, '#hsRest'));
   await p2.click('.hs-grid button:nth-child(11)');
   await tapLog(p2, 1);
@@ -222,7 +222,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   for (let i = 0; i < 12; i++) await p3.click('.hs-kg button[aria-label="1 kg more"]');
   await p3.click('.hs-panel .card-log-btn'); // SET 20 KG
   t = await text(p3, '.hs-list');
-  check('swap: warm-ups and sets built for 20 kg', /8 kg × 8 .*10 kg × 5 .*16 kg × 3 .*20 kg × 5 .*20 kg × 5\+/.test(t), t);
+  check('swap: warm-ups and sets built for 20 kg', /10 kg × 5 .*16 kg × 3 .*20 kg × 5 .*20 kg × 5\+/.test(t), t);
   // Change weight: warm-ups follow
   await p3.click('.hs-more');
   await p3.click('.hs-menu button:has-text("Change weight")');
@@ -240,17 +240,17 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await p3.click('.hs-sheet .hs-edit-row:last-of-type button[aria-label=Less]');
   await p3.click('.hs-sheet .card-log-btn');
   let L = await logged(p3);
-  check('edit: first set now 8 reps', L.length === 2 && L[0].reps === 6 && L[0].exercise === 'standing-press', JSON.stringify(L));
+  check('edit: first set now 8 reps', L.length === 2 && L[0].reps === 3 && L[0].exercise === 'standing-press', JSON.stringify(L));
   // Remove the second
   await p3.click('.hs-set.ok >> nth=1');
   await p3.click('.hs-sheet button:has-text("Delete this set")');
   L = await logged(p3);
-  check('delete: one set left, and that set is open again', L.length === 1 && /11 kg × 5/.test(await text(p3, '.hs-set.now')), await text(p3, '#heavySession'));
+  check('delete: one set left, and that set is open again', L.length === 1 && /18 kg × 3/.test(await text(p3, '.hs-set.now')), await text(p3, '#heavySession'));
   check('delete pushed to Supabase', app3.state.requests.some(r => r.method === 'DELETE' && r.table === 'heavy_sets'));
   // Skip one set, then the rest of the lift
   await p3.click('.hs-more');
   await p3.click('.hs-menu button:has-text("Skip this set")');
-  check('skip set: shown as skipped, next set is current', (await p3.$$('.hs-set.skipped')).length === 1 && /18 kg × 3/.test(await text(p3, '.hs-set.now')));
+  check('skip set: shown as skipped, next set is current', (await p3.$$('.hs-set.skipped')).length === 1 && /22 kg × 5/.test(await text(p3, '.hs-set.now')));
   await p3.click('.hs-more');
   await p3.click('.hs-menu button:has-text("Skip the rest")');
   t = await text(p3, '#heavySession');
