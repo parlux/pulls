@@ -142,7 +142,6 @@
   .heavy-card { background: var(--surface); border: 1px solid var(--accent); border-radius: 14px; padding: 14px; margin-bottom: 18px; display: grid; gap: 10px; }
   .heavy-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
   .heavy-title { font-family: var(--font-display); font-size: 20px; white-space: nowrap; letter-spacing: 1.5px; color: var(--accent); line-height: 1; }
-  .heavy-meta { font-size: 11px; color: var(--muted); text-align: right; white-space: nowrap; }
   .heavy-lifts { display: grid; gap: 8px; }
   .heavy-lift { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; align-items: baseline; }
   .heavy-lift-name { font-size: 15px; font-weight: 600; }
@@ -479,11 +478,8 @@
   .today-tile.done .tile-go, .today-tile.later .tile-go { display: none; }
   .today-tiles .heavy-card { border-color: var(--border); margin-bottom: 0; grid-template-columns: minmax(0, 1fr); }
   .today-tile.wide .tile-main { min-height: 0; }
-  .today-tiles .heavy-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .today-tiles .heavy-title { color: var(--text); font-size: 20px; letter-spacing: 1.2px; flex: none; }
-  .today-tiles .heavy-head-right { flex: 1; justify-content: flex-end; }
   .today-tiles .heavy-head { align-items: center; }
-  .heavy-head-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .tile-ring { --p: 0; --c: var(--accent); flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
     background: radial-gradient(circle closest-side, var(--surface) 78%, transparent 80%), conic-gradient(var(--c) calc(var(--p) * 1%), var(--surface2) 0); }
   .tile-ring span { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
@@ -1918,13 +1914,12 @@ function heavyCardInfo() {
 }
 
 function heavyCardHtml(info, ring = '') {
-  const { active, next, last, today, day } = info;
-  const meta = !last ? 'No sessions yet' : last.date === today ? 'Done today ✓' : `Last ${fmtDow(last.date).slice(0, 3)} ${fmtDate(last.date)}`;
+  const { active, next, day } = info;
   return `
     <div class="heavy-card">
       <div class="heavy-head">
         <span class="heavy-title">HEAVY · ${day.toUpperCase()}</span>
-        <span class="heavy-head-right"><span class="heavy-meta">${meta}</span>${ring}</span>
+        ${ring}
       </div>
       <div class="heavy-lifts">${next.lifts.map(t => {
         const load = heavyLoadText(t);
