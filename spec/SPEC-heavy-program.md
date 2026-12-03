@@ -57,6 +57,15 @@ Squat days also have their own prep, kept separate and done first: assisted full
 
 Why: the book's sample (bar ×10, ~43% ×5 ×2, ~71% ×5, ~87% ×3) is for a much heavier lifter and was too much light volume at these weights. Studies point to the heavier warm-up set (~80%) being what matters, with one lighter set before it (Ribeiro et al. 2020, PMID 32971729; Stronger by Science's warm-up review). Exact percentages are coaching convention, not settled.
 
+### Box squat height (added 2026-12-04)
+
+Box squats are tracked by box height as well as weight (`HEAVY_PROGRAM.lifts['box-squat'].box`):
+
+- Start at **64 cm**. At a height, the usual rules apply: +1 kg after a successful session, reset after a miss (the box stays).
+- A successful session at the **goal weight (65 kg)** lowers the box **2 cm** and drops the weight **10%** (rounded down to a whole kg): 65 kg at 64 cm → 58 kg at 62 cm. Then it climbs again.
+- The height can be changed on any set in the session; it carries to the rest of the lift. Sets with no recorded height (e.g. from Hevy) count as 64 cm.
+- Why 2 cm / 10%: about 7 sessions (3–4 weeks) per step, about 0.6 cm of depth a week. 20% was tried on paper and would have meant re-climbing weights already lifted.
+
 ### Equipment
 
 - **Bar:** 8 kg, used for every barbell lift.

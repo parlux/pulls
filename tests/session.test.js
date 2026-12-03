@@ -152,6 +152,11 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('hold timer logs the overcoming push in seconds', push && push.seconds === 6 && push.reps == null && push.kind === 'warmup' && push.position === 201, JSON.stringify(push));
   check('hold timer closes back to the session', !(await p2.isVisible('#holdTimer.open')) && /Overcoming back squat/.test(await text(p2, '.hs-cur-head')));
   await tapLog(p2, 6);
+  const sqSets = (await logged(p2)).filter(x => x.exercise === 'box-squat');
+  check('box squat sets record the box height (64 cm), prep sets don\'t', sqSets.length === 4 && sqSets.every(x => x.boxHeightCm === 64)
+    && (await logged(p2)).filter(x => x.exercise !== 'box-squat').every(x => x.boxHeightCm == null), JSON.stringify(sqSets.map(x => x.boxHeightCm)));
+  check('lift header shows the box', /64 cm box/i.test(await text(p2, '.hs-lift-head')), await text(p2, '.hs-lift-head'));
+  await shot(p2, '5-box');
   check('after a main work set, rest is ready at 3:00', /ready at 3:00/.test(await text(p2, '#hsRest')), await text(p2, '#hsRest'));
   await p2.click('.hs-grid button:nth-child(11)');
   await tapLog(p2, 1);

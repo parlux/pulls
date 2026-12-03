@@ -231,6 +231,9 @@
   .hs-sum-name { font-weight: 700; }
   .hs-sum-sets { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .hs-note-input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: 15px var(--font-body); resize: vertical; }
+  .hs-box { display: flex; align-items: center; justify-content: center; gap: 12px; }
+  .hs-box button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font-size: 18px; line-height: 1; cursor: pointer; }
+  .hs-box b { min-width: 64px; text-align: center; font-size: 17px; font-variant-numeric: tabular-nums; }
   .hs-lift-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 4px 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
   .hs-more { width: 44px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; }
   .hs-set.skipped { cursor: pointer; }
@@ -1635,6 +1638,7 @@ async function fetchAllHeavySets(signal, since) {
     seconds: r.seconds ?? null,
     band: r.band || '',
     ringHeightCm: r.ring_height_cm ?? null,
+    boxHeightCm: r.box_height_cm ?? null,
     doubleJump: r.double_jump ?? null,
     targetWeightKg: r.target_weight_kg == null ? null : Number(r.target_weight_kg),
     targetReps: r.target_reps ?? null,
@@ -1656,6 +1660,7 @@ function buildHeavySetFields(s) {
     seconds: intOrNull(s.seconds),
     band: s.band || null,
     ring_height_cm: intOrNull(s.ringHeightCm),
+    box_height_cm: intOrNull(s.boxHeightCm),
     double_jump: typeof s.doubleJump === 'boolean' ? s.doubleJump : null,
     target_weight_kg: numOrNull(s.targetWeightKg),
     target_reps: intOrNull(s.targetReps),
@@ -1720,7 +1725,9 @@ const HEAVY_PROGRAM = {
     'bench':          { family: 'bench',    label: 'Bench',          sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper' },
     'seated-press':   { family: 'press',    label: 'Seated press',   sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper', alt: 'standing-press' },
     'standing-press': { family: 'press',    label: 'Standing press', sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper', alt: 'seated-press' },
-    'box-squat':      { family: 'squat',    label: 'Box squat',      sets: [5, 5, '5+'], incKg: 1, doubleOn10: false, warmup: 'squat', alt: 'back-squat' },
+    'box-squat':      { family: 'squat',    label: 'Box squat',      sets: [5, 5, '5+'], incKg: 1, doubleOn10: false, warmup: 'squat', alt: 'back-squat',
+                        // Climb to goalKg at a box height, then lower the box stepCm and drop the weight dropPct, and climb again
+                        box: { startCm: 64, stepCm: 2, goalKg: 65, dropPct: 0.10 } },
     'back-squat':     { family: 'squat',    label: 'Back squat',     sets: [5, 5, '5+'], incKg: 1, doubleOn10: false, warmup: 'squat', alt: 'box-squat' },
     'deadlift':       { family: 'deadlift', label: 'Deadlift',       sets: ['5+'],       incKg: 2, doubleOn10: false, warmup: 'deadlift' },
     'chin-up':        { family: 'chin',     label: 'Chin-ups',       sets: ['6-8', '6-8'], progress: 'band' },
@@ -1794,7 +1801,7 @@ function outcome(ex, sets) {
     const amrapReps = top.reps ?? 0;
     const doubleOffered = hit && amrapReps >= 10;
     const double = doubleOffered && (top.doubleJump ?? lift.doubleOn10);
-    return { kind: hit ? 'success' : 'reset', weightKg, amrapReps, doubleOffered, double };
+    return { kind: hit ? 'success' : 'reset', weightKg, amrapReps, doubleOffered, double, boxHeightCm: top.boxHeightCm ?? null };
   }
   const topped = work.length >= 2 && work.every(s => (s.reps ?? 0) >= 8);
   return { kind: topped ? 'progress' : 'repeat', band: work[0].band || '', ringHeightCm: work[0].ringHeightCm ?? null };
@@ -1812,12 +1819,23 @@ function nextTarget(ex, history, P = HP) {
   const lift = P.lifts[ex];
   const last = history.find(h => workSets(h.sets, ex).length);
   const base = { exercise: ex, label: lift.label, family: lift.family, sets: lift.sets };
-  if (!last) return { ...base, weightKg: null, band: null, ringHeightCm: null, needsStart: true };
+  if (!last) return { ...base, weightKg: null, band: null, ringHeightCm: null, boxHeightCm: lift.box?.startCm ?? null, needsStart: true };
   const o = outcome(ex, last.sets);
   if (lift.incKg) {
     let w = nextWeight(ex, o, P);
+    // Box squats: a successful session at the goal weight lowers the box and drops the weight (sets without a
+    // recorded height count as the starting height)
+    let boxHeightCm = null, lowered = false;
+    if (lift.box) {
+      boxHeightCm = o.boxHeightCm ?? lift.box.startCm;
+      if (o.kind === 'success' && o.weightKg >= lift.box.goalKg) {
+        boxHeightCm -= lift.box.stepCm;
+        w = Math.max(P.barKg, Math.floor(o.weightKg * (1 - lift.box.dropPct)));
+        lowered = true;
+      }
+    }
     const loadable = canLoad(w, P);
-    return { ...base, weightKg: w, loadable, nearestKg: loadable ? w : nearestLoadable(w, P), from: o, lastDate: last.session.date };
+    return { ...base, weightKg: w, loadable, nearestKg: loadable ? w : nearestLoadable(w, P), boxHeightCm, lowered, from: o, lastDate: last.session.date };
   }
   if (lift.progress === 'band') {
     // A band not recorded (e.g. Hevy imports) means asking on the first session
@@ -1882,6 +1900,7 @@ function heavyWhy(t) {
   const o = t.from;
   if (!o) return t.needsStart ? ['', 'first time'] : ['', ''];
   if (t.needsStart) return ['', 'not recorded yet'];
+  if (t.lowered) return ['up', `box ↓ ${t.boxHeightCm} cm`];
   if (o.kind === 'success') return ['up', `+${t.weightKg - o.weightKg} · ${o.amrapReps} reps last`];
   if (o.kind === 'reset') return ['reset', `reset from ${o.weightKg}`];
   if (o.kind === 'progress') return ['up', t.band ? 'lighter band' : 'rings lower'];
@@ -1899,7 +1918,7 @@ function heavyLoadText(t) {
 function heavyCardInfo() {
   heavyAutoFinish();
   const active = activeHeavySession();
-  const next = active ? { lifts: hsPlan().blocks.map(blk => ({ ...blk.target, weightKg: blk.weightKg ?? blk.target.weightKg, band: blk.band, ringHeightCm: blk.ringHeightCm })) }
+  const next = active ? { lifts: hsPlan().blocks.map(blk => ({ ...blk.target, weightKg: blk.weightKg ?? blk.target.weightKg, band: blk.band, ringHeightCm: blk.ringHeightCm, boxHeightCm: blk.boxHeightCm })) }
     : nextSession(heavySessions, heavySets);
   const last = heavyHistory(heavySessions.filter(r => r.id !== active?.id), heavySets)[0]?.session;
   const today = localDateKey(new Date());
@@ -1928,7 +1947,7 @@ function heavyCardHtml(info, ring = '') {
         return `<div class="heavy-lift">
           <span class="heavy-lift-name">${t.label}</span>
           <span class="heavy-lift-load${load ? '' : ' ask'}">${load ?? askWhat}</span>
-          <span class="heavy-lift-sub">${setsText(t.sets)}${cant}</span>
+          <span class="heavy-lift-sub">${setsText(t.sets)}${t.boxHeightCm != null ? ` · ${t.boxHeightCm} cm box` : ''}${cant}</span>
           <span class="heavy-lift-why ${cls}">${why}</span>
         </div>`;
       }).join('')}</div>
@@ -2045,7 +2064,7 @@ function hsReadOverrides() { try { return JSON.parse(localStorage.getItem(HS_OVE
 function hsWriteOverrides(all) { try { localStorage.setItem(HS_OVERRIDES_KEY, JSON.stringify(all)); } catch (e) {} }
 function hsOverrides() {
   const o = hsReadOverrides()[activeHeavySession()?.id || 'pending'] || {};
-  return { swaps: {}, weights: {}, bands: {}, rings: {}, skips: {}, ...o };
+  return { swaps: {}, weights: {}, bands: {}, rings: {}, boxes: {}, skips: {}, ...o };
 }
 function hsSaveOverrides(o) {
   const all = hsReadOverrides();
@@ -2086,6 +2105,7 @@ function hsPlan() {
     const weightKg = o.weights[b] ?? (t.weightKg == null ? null : t.loadable === false ? t.nearestKg : t.weightKg);
     const band = o.bands[b] ?? t.band ?? null;
     const ringHeightCm = o.rings[b] ?? t.ringHeightCm ?? null;
+    const boxHeightCm = HEAVY_PROGRAM.lifts[ex].box ? (o.boxes[b] ?? t.boxHeightCm ?? HEAVY_PROGRAM.lifts[ex].box.startCm) : null;
     const slots = hsSlots(b, ex, weightKg, band, ringHeightCm);
     const done = {};
     logged.forEach(s => { if (Math.floor(s.position / 100) === b + 1) done[s.position] = s; });
@@ -2096,7 +2116,7 @@ function hsPlan() {
     slots.sort((a, c) => a.pos - c.pos);
     const family = HEAVY_PROGRAM.lifts[ex].family;
     const needs = family === 'chin' ? band == null : family === 'row' ? ringHeightCm == null : weightKg == null;
-    return { b, exercise: ex, family, label: HEAVY_PROGRAM.lifts[ex].label, target: t, weightKg, band, ringHeightCm, slots, done, skips: new Set(o.skips[b] || []), needs };
+    return { b, exercise: ex, family, label: HEAVY_PROGRAM.lifts[ex].label, target: t, weightKg, band, ringHeightCm, boxHeightCm, slots, done, skips: new Set(o.skips[b] || []), needs };
   });
   return { active, blocks, logged };
 }
@@ -2185,11 +2205,11 @@ function hsEnsureDraft(cur) {
   if (hsDraft?.key === key) return hsDraft;
   const slot = cur.slot;
   hsDraft = { key, reps: slot.range ? slot.range[1] : slot.reps, seconds: slot.seconds, weightKg: slot.weightKg ?? cur.blk.weightKg ?? HEAVY_PROGRAM.barKg,
-    band: cur.blk.band ?? HEAVY_PROGRAM.bands[0], ringHeightCm: cur.blk.ringHeightCm ?? RING_START_CM };
+    band: cur.blk.band ?? HEAVY_PROGRAM.bands[0], ringHeightCm: cur.blk.ringHeightCm ?? RING_START_CM, boxHeightCm: cur.blk.boxHeightCm };
   return hsDraft;
 }
 
-const HS_LIMITS = { reps: [0, 99], seconds: [1, 120], weightKg: [HEAVY_PROGRAM.barKg, maxLoadKg()], ringHeightCm: [HEAVY_PROGRAM.ringMinCm, RING_MAX_CM] };
+const HS_LIMITS = { reps: [0, 99], seconds: [1, 120], weightKg: [HEAVY_PROGRAM.barKg, maxLoadKg()], ringHeightCm: [HEAVY_PROGRAM.ringMinCm, RING_MAX_CM], boxHeightCm: [10, 120] };
 function hsStep(prop, d) {
   if (!hsDraft) return;
   const [lo, hi] = HS_LIMITS[prop];
@@ -2234,6 +2254,12 @@ function hsLog() {
     if (blk.family === 'chin') o.bands[blk.b] = d.band; else o.rings[blk.b] = d.ringHeightCm;
     hsSaveOverrides(o);
   }
+  // A box height changed on a set carries to the rest of the lift
+  if (main && blk.boxHeightCm != null && d.boxHeightCm !== blk.boxHeightCm) {
+    const o = hsOverrides();
+    o.boxes[blk.b] = d.boxHeightCm;
+    hsSaveOverrides(o);
+  }
   saveHeavySets([{
     id: newId(), sessionId: session.id, date: session.date, exercise: slot.exercise, lift: familyOf(slot.exercise) || '',
     position: slot.pos, kind: slot.kind,
@@ -2241,6 +2267,7 @@ function hsLog() {
     reps: slot.seconds != null ? null : d.reps, seconds: slot.seconds != null ? d.seconds : null,
     band: main && blk.family === 'chin' && d.band !== 'None' ? d.band : '',
     ringHeightCm: main && blk.family === 'row' ? d.ringHeightCm : null,
+    boxHeightCm: main && blk.boxHeightCm != null ? d.boxHeightCm : null,
     targetWeightKg: barbell ? slot.weightKg : null, targetReps: slot.seconds != null ? null : slot.reps ?? null,
     note: '', timestamp: now.toISOString(),
   }]);
@@ -2323,7 +2350,7 @@ function hsUnskip(b, pos) {
 
 function hsOpenEdit(id) {
   const x = heavySets.find(r => r.id === id);
-  if (x) hsMenuOpen({ type: 'edit', id, draft: { reps: x.reps, seconds: x.seconds, weightKg: x.weightKg, band: x.band || 'None', ringHeightCm: x.ringHeightCm } });
+  if (x) hsMenuOpen({ type: 'edit', id, draft: { reps: x.reps, seconds: x.seconds, weightKg: x.weightKg, band: x.band || 'None', ringHeightCm: x.ringHeightCm, boxHeightCm: x.boxHeightCm } });
 }
 function hsEditStep(prop, d) {
   const [lo, hi] = HS_LIMITS[prop];
@@ -2337,7 +2364,7 @@ function hsSaveEdit() {
     const d = hsMenu.draft;
     saveHeavySets([{ ...x, reps: x.seconds != null ? null : d.reps, seconds: x.seconds != null ? d.seconds : null,
       weightKg: x.weightKg != null ? d.weightKg : null, band: x.exercise === 'chin-up' ? (d.band === 'None' ? '' : d.band) : x.band,
-      ringHeightCm: x.ringHeightCm != null ? d.ringHeightCm : null }]);
+      ringHeightCm: x.ringHeightCm != null ? d.ringHeightCm : null, boxHeightCm: x.boxHeightCm != null ? d.boxHeightCm : null }]);
   }
   hsMenuClose(); renderHeavyCard();
 }
@@ -2390,6 +2417,7 @@ function hsMenuHtml(plan) {
     body = `<div class="hs-sheet-title">Edit · ${h(name)}</div>
       ${x.weightKg != null ? step('weightKg', 'kg') : ''}
       ${x.ringHeightCm != null ? step('ringHeightCm', 'ring cm', HEAVY_PROGRAM.ringStepCm) : ''}
+      ${x.boxHeightCm != null ? step('boxHeightCm', 'box cm') : ''}
       ${x.exercise === 'chin-up' ? `<div class="hs-bands">${[...HEAVY_PROGRAM.bands, 'None'].map(bd =>
         `<button class="pill${d.band === bd ? ' active' : ''}" style="--band:${hsBandColor(bd)}" onclick='hsEditSet("band", ${JSON.stringify(bd)})'><i></i>${h(hsBandText(bd))}</button>`).join('')}</div>` : ''}
       ${x.seconds != null ? step('seconds', 'seconds') : step('reps', 'reps')}
@@ -2440,7 +2468,8 @@ function hsResult(blk) {
   if (lift.incKg) {
     const amrap = work.find(x => x.kind === 'amrap');
     const next = t.loadable === false ? t.nearestKg : t.weightKg;
-    const line = o.kind === 'success' ? `Next ${lift.label.toLowerCase()}: <b>${fmtKg(next)} kg</b> (+${fmtKg(next - o.weightKg)})`
+    const line = t.lowered ? `Goal hit! Next: box <b>${t.boxHeightCm} cm</b> at <b>${fmtKg(next)} kg</b>`
+      : o.kind === 'success' ? `Next ${lift.label.toLowerCase()}: <b>${fmtKg(next)} kg</b> (+${fmtKg(next - o.weightKg)})`
       : `Reset: <b>${fmtKg(next)} kg</b> next time`;
     return { kind: o.kind, line, amrap, double: o.doubleOffered ? o.double : null };
   }
@@ -2545,7 +2574,10 @@ function hsPanelHtml(plan, cur, blk) {
   else if (main && blk.family === 'row') load = `${blk.needs ? '<div class="hs-ask">Set your ring height</div>' : ''}
     <div class="hs-kg hs-ring"><button onclick="hsStep('ringHeightCm', -${HEAVY_PROGRAM.ringStepCm})" aria-label="Lower">−</button>
     <b>${d.ringHeightCm}<small>cm</small></b><button onclick="hsStep('ringHeightCm', ${HEAVY_PROGRAM.ringStepCm})" aria-label="Higher">+</button></div>`;
-  else if (barbell) load = `<div class="hs-kg"><button onclick="hsStep('weightKg', -1)" aria-label="1 kg less">−</button><b>${fmtKg(d.weightKg)}<small>kg</small></b>
+  else if (barbell) load = `${blk.boxHeightCm != null ? `<div class="hs-box"><span class="input-lbl">Box</span>
+      <button onclick="hsStep('boxHeightCm', -1)" aria-label="Box 1 cm lower">−</button><b>${d.boxHeightCm} cm</b>
+      <button onclick="hsStep('boxHeightCm', 1)" aria-label="Box 1 cm higher">+</button></div>` : ''}
+    <div class="hs-kg"><button onclick="hsStep('weightKg', -1)" aria-label="1 kg less">−</button><b>${fmtKg(d.weightKg)}<small>kg</small></b>
     <button onclick="hsStep('weightKg', 1)" aria-label="1 kg more">+</button></div>${hsPlatesHtml(d.weightKg)}`;
 
   const prop = slot.seconds != null ? 'seconds' : 'reps';
@@ -2609,7 +2641,7 @@ function renderHeavySession() {
     </div>
     <div class="hs-pills">${pills}</div>
     <div class="hs-body">
-      <div class="hs-lift-head"><span>${h(blk.label)}${hsBarbell(blk) && blk.weightKg != null ? ` · ${fmtKg(blk.weightKg)} kg` : ''}</span>
+      <div class="hs-lift-head"><span>${h(blk.label)}${hsBarbell(blk) && blk.weightKg != null ? ` · ${fmtKg(blk.weightKg)} kg` : ''}${blk.boxHeightCm != null ? ` · ${blk.boxHeightCm} cm box` : ''}</span>
         <button class="hs-more" onclick="hsMenuOpen({ type: 'lift', b: ${blk.b} })" aria-label="Change, swap or skip">⋯</button></div>
       <div class="hs-list">${rows}</div></div>
     <div class="hs-panel"><div class="hs-rest" id="hsRest" hidden></div>${hsPanelHtml(plan, cur, blk)}</div>${hsMenuHtml(plan)}`;

@@ -18,7 +18,7 @@ select
   s.reps,
   s.seconds,
   s.weight_kg,
-  s.ring_height_cm as height_cm,
+  coalesce(s.ring_height_cm, s.box_height_cm) as height_cm,  -- ring height (rows) or box height (box squats)
   case when s.kind in ('work', 'amrap') and s.weight_kg > 0 and s.reps between 1 and 12
        then round(s.weight_kg * (1 + s.reps / 30.0), 1) end as e1rm_kg,
   s.note

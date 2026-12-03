@@ -12,7 +12,7 @@ function session(date, lifts) {
   for (const [exercise, list] of lifts) list.forEach((x, i) => sets.push({
     id: `${id}-${pos}`, sessionId: id, date, exercise, position: ++pos,
     kind: x.kind || (exercise === 'deadlift' || i === list.length - 1) && P.HEAVY_PROGRAM.lifts[exercise]?.incKg ? (x.kind || 'amrap') : 'work',
-    weightKg: x.w ?? null, reps: x.r ?? null, band: x.band || '', ringHeightCm: x.h ?? null, doubleJump: x.dj,
+    weightKg: x.w ?? null, reps: x.r ?? null, band: x.band || '', ringHeightCm: x.h ?? null, boxHeightCm: x.box ?? null, doubleJump: x.dj,
   }));
 }
 const five = (w, last, more = {}) => [{ w, r: 5 }, { w, r: 5 }, { w, r: last, ...more }];
@@ -51,10 +51,22 @@ reset(); session('2026-01-05', [['bench', [{ w: 30, r: 5 }, { w: 50, r: 5 }, { w
 check('the weight actually lifted carries forward (last working set)', target('bench').weightKg === 51);
 reset();
 check('no history: asks for a starting weight', target('bench').needsStart && target('bench').weightKg === null);
-reset(); session('2026-01-05', [['box-squat', five(97, 6)]]);
-check('97 + 1 = 98 kg is still loadable', target('box-squat').weightKg === 98 && target('box-squat').loadable === true);
-reset(); session('2026-01-05', [['box-squat', five(98, 12, { dj: true })]]);
-check('100 kg cannot be loaded: nearest is 98', target('box-squat').weightKg === 100 && !target('box-squat').loadable && target('box-squat').nearestKg === 98);
+reset(); session('2026-01-05', [['bench', five(97, 6)]]);
+check('97 + 1 = 98 kg is still loadable', target('bench').weightKg === 98 && target('bench').loadable === true);
+reset(); session('2026-01-05', [['bench', five(98, 12, { dj: true })]]);
+check('100 kg cannot be loaded: nearest is 98', target('bench').weightKg === 100 && !target('bench').loadable && target('bench').nearestKg === 98);
+// ── Box squat height: climb to 65 kg, then lower the box 2 cm and drop 10% ──
+const boxAt = (cm, sets) => sets.map(x => ({ ...x, box: cm }));
+reset(); session('2026-01-05', [['box-squat', five(34, 6)]]);
+check('box squat without a recorded height counts as 64 cm', target('box-squat').boxHeightCm === 64 && target('box-squat').weightKg === 35 && !target('box-squat').lowered);
+reset(); session('2026-01-05', [['box-squat', boxAt(64, five(64, 6))]]);
+check('box squat 64 kg at 64 cm → 65 kg, same box', target('box-squat').weightKg === 65 && target('box-squat').boxHeightCm === 64);
+reset(); session('2026-01-05', [['box-squat', boxAt(64, five(65, 6))]]);
+check('65 kg done at 64 cm → box 62 cm at 58 kg (65 − 10%, rounded down)', target('box-squat').boxHeightCm === 62 && target('box-squat').weightKg === 58 && target('box-squat').lowered);
+reset(); session('2026-01-05', [['box-squat', boxAt(62, five(58, 6))]]);
+check('then climbs again at the new height: 59 kg at 62 cm', target('box-squat').weightKg === 59 && target('box-squat').boxHeightCm === 62);
+reset(); session('2026-01-05', [['box-squat', boxAt(64, five(65, 4))]]);
+check('a failed session at 65 resets as usual and keeps the box', target('box-squat').weightKg === 58 && target('box-squat').boxHeightCm === 64 && !target('box-squat').lowered);
 
 // ── 6–8 lifts ──
 reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Purple' }, { r: 8, band: 'Purple' }]]]);
