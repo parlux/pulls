@@ -80,7 +80,7 @@ Change weight (warm-ups recalculated); swap (seated ↔ standing press, box ↔ 
 - Files: `index.html`, `sw.js`, `tests/session.test.js` · Deps: 7, 8 · Size: S
 
 ### Checkpoint C: Hevy can be retired
-- [ ] All session tests pass; you've reviewed the screenshots → merge
+- [x] All session tests pass; you've reviewed the screenshots → merge
 - [ ] You do a real gym session in the app, and the logged rows check out in `training_log`
 
 ## Phase 4: Today redesign (major: review before merging)
