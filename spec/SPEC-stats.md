@@ -1,0 +1,70 @@
+# Spec: stats — V1
+
+Status: proposed · Map: [capability-map.md](capability-map.md) · Mock-ups: https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (Option B, Stats tab)
+
+## Objective
+
+One **Stats** tab replaces Progress and History, with a program filter at the top: **Daily · Calf · Lift**. It adds heavy-training charts with e1RM as the main measure. The tab bar becomes **Today · Stats**.
+
+## Structure
+
+`Stats` → segmented filter **Daily | Calf | Lift** (the last choice is remembered on this device), then two sections under that filter: **Progress** (charts) and **History** (the log list). An `All` option in the History section keeps today's combined list.
+
+| Filter | Progress (moved as-is) | History (moved as-is) |
+|---|---|---|
+| Daily | Athleticism rank card, exercise pills, range strip, focus charts | Workouts list + day tags + Workouts CSV |
+| Calf | Block timeline (existing calf progress) | Calf list + Calf CSV |
+| Lift | **new**, below | **new**, below |
+
+The existing "View progress ›" link in the log sheet opens Stats with the right filter and exercise.
+
+## Lift: Progress (new)
+
+- **Lift pills:** box squat, deadlift, bench, seated press, plus older variants (back squat, standing press, goblet squat), chin-up and inverted row. Each variant is its own chart; there's no merging.
+- **Range strip:** 1M / 3M / 6M / All, the same control as today.
+- **Main chart (barbell lifts):**
+  - **e1RM per session**: Epley, `weight × (1 + reps / 30)`, using the session's best `work` or `amrap` set with 1–12 reps. Shown as a line with the latest value highlighted.
+  - The **top working weight** as a second, fainter line.
+  - **Reset** sessions are marked with a small notch.
+- **Headline:** the latest e1RM, the best e1RM, and the change over the chosen range in kg (e.g. "e1RM 41.8 kg · best 42.6 · +6.2 kg over 3M").
+- **Chin-up and inverted row:** no e1RM. They show reps per session (the best set), with band or ring-height changes marked.
+- **Where e1RM comes from:** computed in the app from `heavy_sets`, the same formula as the `training_log` view, so Claude and the app agree.
+
+## Lift: History (new)
+
+One card per session, newest first:
+- Date and `A/C`-style label (or the Hevy title for imports)
+- For each lift: the working sets (`36 × 5, 5, 8`), with warm-ups folded away
+- The note
+- Tapping a card expands every set
+
+**Export:** a **Lift CSV** with one row per set, in the same columns as `heavy_sets`.
+
+## Testing strategy
+
+A Playwright script with fixture data, imported history included:
+- Screenshots of each filter's Progress and History.
+- e1RM values for 3 known sessions are checked against hand-worked numbers (e.g. 33 × 11 → 45.1 kg).
+- The log sheet's "View progress" link lands on the right chart.
+- The CSV row count equals `heavy_sets`.
+
+## Boundaries
+
+- **Always:** move the existing Progress and History code unchanged where possible; bump `CACHE` in `sw.js`.
+- **Ask first:** changing the Athleticism rank or the calf timeline.
+- **Never:** change stored data.
+
+## Success criteria
+
+1. Everything in today's Progress and History tabs is still reachable from Stats.
+2. The Lift charts show the e1RM trend for every barbell lift across Hevy and app history, continuous across the import boundary.
+3. The tab bar has two tabs.
+
+## Out of scope (deferred)
+
+- A "% change over N months" headline (Claude answers that on request).
+- Charts comparing programs (e.g. calf vs squat load). That's for V2, through Claude.
+
+## Open questions
+
+1. **Tab bar:** two tabs (Today · Stats) as specced, or keep three by adding something else?
