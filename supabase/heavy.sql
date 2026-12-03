@@ -28,6 +28,7 @@ create table if not exists public.heavy_sets (
   seconds int,
   band text,
   ring_height_cm int,
+  double_jump boolean,
   target_weight_kg numeric(6,2),
   target_reps int,
   note text not null default '',
@@ -88,6 +89,7 @@ comment on column public.heavy_sets.weight_kg is 'Total load in kg including the
 comment on column public.heavy_sets.reps is 'Reps completed.';
 comment on column public.heavy_sets.seconds is 'Duration in seconds for timed sets, e.g. one overcoming (isometric) back-squat push.';
 comment on column public.heavy_sets.band is 'Assistance band for chin-ups: Purple + Orange, Purple + Red, Purple, Orange or Red (heaviest assist first). Null = no band or not recorded.';
+comment on column public.heavy_sets.double_jump is 'AMRAP sets only: whether the 10+ rep double jump was taken. Null = program default.';
 comment on column public.heavy_sets.ring_height_cm is 'Ring height in cm for ring inverted rows; lower is harder. Null = not recorded.';
 comment on column public.heavy_sets.target_weight_kg is 'Weight the program prescribed; differs from weight_kg when overridden. Null for Hevy imports.';
 comment on column public.heavy_sets.target_reps is 'Reps the program prescribed (minimum for amrap). Null for Hevy imports.';

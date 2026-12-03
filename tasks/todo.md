@@ -61,8 +61,8 @@ Start and resume; full-screen set list; log barbell warm-up and work sets with o
 
 ### Task 7: AMRAP, finishing and auto-finish
 Rep grid; result and next weight; double-jump toggle at 10+; finish summary with note; auto-finish after 1 h with no set logged.
-- [ ] AMRAP 11 on box squat 34 → "Next: 35"; under 5 → reset shown; 10+ press → double-jump toggle defaults on
-- [ ] An open session with its last set over 1 h ago is finished at the time of that last set
+- [x] AMRAP 11 on box squat 34 → "Next: 35"; under 5 → reset shown; 10+ press → double-jump toggle defaults on
+- [x] An open session with its last set over 1 h ago is finished at the time of that last set
 - Verify: session tests extended + screenshots
 - Files: `index.html`, `sw.js`, `tests/session.test.js` · Deps: 6 · Size: S
 

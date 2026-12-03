@@ -52,6 +52,10 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const press = (await logged(page)).filter(x => x.exercise === 'seated-press');
   check('all 8 press sets saved, work sets at 150–152', press.length === 8 && press.slice(5).map(x => x.position).join() === '150,151,152' && press[7].kind === 'amrap', press.map(x => x.position).join());
 
+  t = await text(page, '.hs-panel');
+  check('stays on the press after its AMRAP, showing next weight', /Seated press done/i.test(t) && /Next seated press: 27 kg \(\+1\)/.test(t) && !/Double jump/i.test(t), t);
+  await page.click('.hs-panel .card-log-btn'); // Next: Box squat
+
   // ── Box squat: prep, overcoming pushes (seconds), then barbell ──
   t = await text(page, '#heavySession');
   check('moves on to box squat', /Box squat/.test(await text(page, '.hs-pill.active')), t);
@@ -97,14 +101,81 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('band carries to the next set', /Purple/.test(await text(page, '.hs-set.now')) && /pill active[^"]*"[^>]*>.*Purple/.test(await page.$eval('.hs-bands', el => el.innerHTML)), await text(page, '.hs-set.now'));
   await shot(page, '4-chins');
 
-  // ── Finish ──
+  // ── Finish: summary with a note first ──
   await page.click('.hs-finish');
+  t = await text(page, '#heavySession');
+  check('summary lists each lift, what is next, and sets not done', /FINISH SESSION/.test(t) && /Seated press 26 kg × 5, 26 kg × 5, 26 kg × 5 \(last\)/.test(t) && /Next seated press: 27 kg \(\+1\)/.test(t) && /sets not done/i.test(t), t);
+  await page.fill('#hsNote', 'felt good');
+  await shot(page, '6-summary');
+  await page.click('.hs-panel .card-log-btn');
   const fin = await page.evaluate(() => heavySessions.find(r => r.source === 'app'));
   const lastTs = Math.max(...(await page.evaluate(id => heavySets.filter(x => x.sessionId === id).map(x => Date.parse(x.timestamp)), fin.id)));
   check('finish stamps the time of the last set', fin.finishedAt && Date.parse(fin.finishedAt) === lastTs, fin.finishedAt);
+  check('note saved', fin.note === 'felt good', fin.note);
   check('screen closes and card goes back to Start', !(await page.isVisible('#heavySession')) && /^START$/i.test((await text(page, '.heavy-start')).trim()));
 
   check('no page errors', errs.length === 0, errs.join('; '));
   await app.close();
+
+  // ── AMRAP: rep grid, result, double jump ──
+  const app2 = await openApp({ tables: tables() });
+  const p2 = app2.page;
+  p2.on('pageerror', e => errs.push(e.message));
+  await p2.waitForSelector('.heavy-card');
+  await p2.click('.heavy-start');
+  await tapLog(p2, 7);
+  check('AMRAP shows a rep grid', await p2.isVisible('.hs-grid'));
+  await p2.click('.hs-grid button:nth-child(10)');
+  await shot(p2, '5-amrap-grid');
+  await tapLog(p2, 1);
+  t = await text(p2, '.hs-panel');
+  check('press 10 reps: double jump offered, on by default → 28 (+2)', /Next seated press: 28 kg \(\+2\)/.test(t) && await p2.isChecked('.hs-double input'), t);
+  await shot(p2, '5-amrap-result');
+  await p2.click('.hs-double input');
+  t = await text(p2, '.hs-panel');
+  const amrap = (await logged(p2)).find(x => x.kind === 'amrap');
+  check('turning it off → 27 (+1), saved on the set', /27 kg \(\+1\)/.test(t) && amrap.doubleJump === false, t);
+  check('double_jump pushed', app2.posts('heavy_sets').some(r => /"double_jump":false/.test(r.body)));
+  // Box squat: everything, then AMRAP 11 → 52 (+1), double jump offered but off for squats
+  await p2.click('.hs-panel .card-log-btn'); // Next: Box squat
+  await tapLog(p2, 11);
+  await p2.click('.hs-grid button:nth-child(11)');
+  await tapLog(p2, 1);
+  t = await text(p2, '.hs-panel');
+  check('box squat 51 × 11 → next 52 (+1), double jump off by default', /Next box squat: 52 kg \(\+1\)/.test(t) && !(await p2.isChecked('.hs-double input')), t);
+  // Chin-ups: band pick then 2 sets of 8 → lighter band next time
+  await p2.click('.hs-panel .card-log-btn');
+  await p2.click('.hs-bands .pill:nth-child(3)');
+  await tapLog(p2, 2);
+  t = await text(p2, '.hs-panel');
+  check('chin-ups 2×8 on Purple → Orange next time', /All sets done/i.test(t) && /Orange \(lighter band\)/.test(t), t);
+  await p2.click('.hs-panel .card-log-btn'); // Finish ›
+  await p2.click('.hs-panel .card-log-btn'); // FINISH SESSION
+  t = await text(p2, '.heavy-card');
+  check('Today card moves on: bench 46, box squat 52 (S D S → S next)', /SQUAT DAY/i.test(t) && /Bench 46 kg/.test(t) && /Box squat 52 kg/.test(t) && /Done today/i.test(t), t);
+
+  // A failed AMRAP shows the reset
+  await p2.evaluate(() => { const r = heavySessions.find(x => x.source === 'app'); saveHeavySession({ ...r, finishedAt: '' }); });
+  await p2.click('.heavy-start');
+  await p2.click('.hs-pill:nth-child(2)');
+  await p2.click('.hs-set.amrap.ok').catch(() => {});
+  await p2.evaluate(() => { const s = heavySets.find(x => x.exercise === 'box-squat' && x.kind === 'amrap' && x.sessionId === activeHeavySession().id); saveHeavySets([{ ...s, reps: 3 }]); renderHeavySession(); });
+  t = await text(p2, '.hs-panel');
+  check('under 5 reps → reset shown (51 × 0.9 → 44)', /Reset: 44 kg next time/.test(t), t);
+
+  // ── Auto-finish after an hour with no set ──
+  await p2.evaluate(() => {
+    const s = activeHeavySession();
+    const old = Date.now() - 2 * 3600 * 1000;
+    saveHeavySets(heavySets.filter(x => x.sessionId === s.id).map((x, i) => ({ ...x, timestamp: new Date(old - i * 60000).toISOString() })));
+  });
+  const lastOld = await p2.evaluate(() => Math.max(...heavySets.filter(x => x.sessionId === activeHeavySession().id).map(x => Date.parse(x.timestamp))));
+  await p2.evaluate(() => { hsAutoCheckAt = 0; });
+  await p2.waitForTimeout(1200);
+  const fin2 = await p2.evaluate(() => heavySessions.find(r => r.source === 'app'));
+  check('open session with no set for 1 h finishes at its last set', Date.parse(fin2.finishedAt) === lastOld, `${fin2.finishedAt} vs ${new Date(lastOld).toISOString()}`);
+  check('session screen closes when it auto-finishes', !(await p2.isVisible('#heavySession')));
+  check('no page errors (AMRAP)', errs.length === 0, errs.join('; '));
+  await app2.close();
   done();
 })();

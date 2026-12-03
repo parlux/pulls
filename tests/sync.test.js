@@ -78,7 +78,7 @@ async function pushExistingTables(page) {
   check('sessions are pushed before sets', order.indexOf('heavy_sessions') >= 0 && order.indexOf('heavy_sessions') < order.indexOf('heavy_sets'), order.join(','));
   const setBody = JSON.parse(app.posts('heavy_sets')[0]?.body || '[]');
   const cols = Object.keys(setBody[0] || {}).sort().join(',');
-  const want = 'band,date,exercise,id,kind,lift,note,position,reps,ring_height_cm,seconds,session_id,target_reps,target_weight_kg,timestamp,weight_kg';
+  const want = 'band,date,double_jump,exercise,id,kind,lift,note,position,reps,ring_height_cm,seconds,session_id,target_reps,target_weight_kg,timestamp,weight_kg';
   check('heavy_sets push has the spec columns', cols === want, cols);
   check('all 3 sets pushed with values', setBody.length === 3 && setBody.every(s => s.weight_kg === 14 && s.reps === 5) && setBody.find(s => s.position === 3)?.kind === 'amrap', JSON.stringify(setBody));
   const sessBody = JSON.parse(app.posts('heavy_sessions')[0]?.body || '[]')[0] || {};

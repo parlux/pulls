@@ -203,6 +203,24 @@
   .hs-reps .stepper-btn { width: 58px; height: 58px; }
   .hs-reps .stepper-val b { font-size: 64px; }
   .hs-log { padding: 15px; font-size: 22px; border-radius: 12px; }
+  .hs-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .hs-grid button { min-height: 42px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--text);
+    font: 600 16px var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer; }
+  .hs-grid button.low { color: var(--muted); }
+  .hs-grid button.active { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+  .hs-grid button.more { grid-column: span 1; font-size: 13px; }
+  .hs-result { font-size: 15px; text-align: center; }
+  .hs-result b { color: var(--green); font-size: 17px; }
+  .hs-result.reset b { color: var(--accent2); }
+  .hs-double { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; font-size: 13px; text-align: left; cursor: pointer; }
+  .hs-double input { width: 22px; height: 22px; accent-color: var(--accent); flex-shrink: 0; }
+  .hs-secondary { padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: none; color: var(--text); font: 600 14px var(--font-body); cursor: pointer; }
+  .hs-summary { display: flex; flex-direction: column; gap: 12px; padding-top: 6px; }
+  .hs-sum-lift { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .hs-sum-lift .hs-result { text-align: left; }
+  .hs-sum-name { font-weight: 700; }
+  .hs-sum-sets { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .hs-note-input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font: 15px var(--font-body); resize: vertical; }
   .hs-all-done { display: flex; flex-direction: column; gap: 12px; align-items: stretch; text-align: center; }
   .hs-big { font-family: var(--font-display); font-size: 26px; letter-spacing: 1px; color: var(--green); }
   .hs-rest { display: flex; align-items: baseline; justify-content: center; gap: 10px; font-size: 12px; color: var(--muted); }
@@ -1569,6 +1587,7 @@ async function fetchAllHeavySets(signal, since) {
     seconds: r.seconds ?? null,
     band: r.band || '',
     ringHeightCm: r.ring_height_cm ?? null,
+    doubleJump: r.double_jump ?? null,
     targetWeightKg: r.target_weight_kg == null ? null : Number(r.target_weight_kg),
     targetReps: r.target_reps ?? null,
     note: r.note || '',
@@ -1589,6 +1608,7 @@ function buildHeavySetFields(s) {
     seconds: intOrNull(s.seconds),
     band: s.band || null,
     ring_height_cm: intOrNull(s.ringHeightCm),
+    double_jump: typeof s.doubleJump === 'boolean' ? s.doubleJump : null,
     target_weight_kg: numOrNull(s.targetWeightKg),
     target_reps: intOrNull(s.targetReps),
     note: s.note || '',
@@ -1830,6 +1850,7 @@ function heavyLoadText(t) {
 function renderHeavyCard() {
   const el = document.getElementById('heavyCard');
   if (!el) return;
+  heavyAutoFinish();
   const active = activeHeavySession();
   const next = active ? { lifts: hsPlan().blocks.map(blk => ({ ...blk.target, weightKg: blk.weightKg ?? blk.target.weightKg, band: blk.band, ringHeightCm: blk.ringHeightCm })) }
     : nextSession(heavySessions, heavySets);
@@ -1872,6 +1893,9 @@ let hsBlock = 0;      // which lift is shown
 let hsPick = null;    // { b, pos } when a set was tapped out of order
 let hsDraft = null;   // values for the current set before it's logged
 let hsTick = null, hsWake = null;
+let hsView = 'sets';   // 'sets' | 'summary'
+const HS_IDLE_FINISH_MS = 60 * 60 * 1000;
+const HS_GRID_MAX = 20;
 
 const activeHeavySession = () => heavySessions.find(r => r.source === 'app' && !r.finishedAt) || null;
 
@@ -1957,7 +1981,8 @@ const hsDayLabel = plan => plan.blocks[1].family === 'deadlift' ? 'Deadlift day'
 
 function openHeavySession() {
   hsOpen = true;
-  hsPick = null; hsDraft = null;
+  hsPick = null; hsDraft = null; hsView = 'sets';
+  if (heavyAutoFinish()) renderAll();
   const plan = hsPlan();
   hsBlock = (plan.blocks.find(blk => hsLeft(blk)) || plan.blocks[0]).b;
   document.getElementById('heavySession').hidden = false;
@@ -2077,27 +2102,106 @@ function hsLog() {
     note: '', timestamp: now.toISOString(),
   }]);
   hsPick = null; hsDraft = null;
-  // Stay on this lift until it's done, then move to the next with sets left
-  const after = hsPlan();
-  if (!hsLeft(after.blocks[blk.b])) hsBlock = (after.blocks.find(x => hsLeft(x)) || after.blocks[blk.b]).b;
+  // Stay on this lift once it's done, so its result (next weight) shows before moving on
+  hsBlock = blk.b;
   renderHeavySession();
   renderHeavyCard();
 }
 
-// Finished at the time of the last set (Task 7 adds the summary)
+// Finish: a summary first, with a note; finishing stamps the time of the last set
+function hsShowSummary() { hsView = 'summary'; renderHeavySession(); }
+function hsKeepGoing() { hsView = 'sets'; renderHeavySession(); }
 function hsFinish() {
   const plan = hsPlan();
-  if (!plan.active) { closeHeavySession(); return; }
-  const last = hsLastSetTime(plan);
-  saveHeavySession({ ...plan.active, finishedAt: new Date(last || Date.now()).toISOString() });
+  if (plan.active) {
+    const note = document.getElementById('hsNote')?.value.trim() ?? plan.active.note;
+    saveHeavySession({ ...plan.active, note, finishedAt: new Date(hsLastSetTime(plan) || Date.now()).toISOString() });
+  }
   closeHeavySession();
   renderAll();
 }
 
+// An app session left open with no set logged for an hour is finished at the time of its last set.
+// Runs on launch, on every render of Today, and each minute while the session screen is open.
+function heavyAutoFinish(now = Date.now()) {
+  let changed = false;
+  heavySessions.filter(r => r.source === 'app' && !r.finishedAt).forEach(r => {
+    const last = heavySets.filter(x => x.sessionId === r.id).reduce((m, x) => Math.max(m, Date.parse(x.timestamp) || 0), 0) || Date.parse(r.startedAt) || 0;
+    if (now - last >= HS_IDLE_FINISH_MS) { saveHeavySession({ ...r, finishedAt: new Date(last).toISOString() }); changed = true; }
+  });
+  return changed;
+}
+
+// What a lift's sets this session mean for next time (the same calculation as Today's card)
+function hsResult(blk) {
+  const active = activeHeavySession();
+  if (!active) return null;
+  const work = Object.values(blk.done).filter(x => x.exercise === blk.exercise && x.kind !== 'warmup');
+  const lift = HEAVY_PROGRAM.lifts[blk.exercise];
+  if (lift.incKg ? !work.some(x => x.kind === 'amrap') : !work.length) return null;
+  const t = nextTarget(blk.exercise, heavyHistory(heavySessions, heavySets));
+  const o = t.from;
+  if (lift.incKg) {
+    const amrap = work.find(x => x.kind === 'amrap');
+    const next = t.loadable === false ? t.nearestKg : t.weightKg;
+    const line = o.kind === 'success' ? `Next ${lift.label.toLowerCase()}: <b>${fmtKg(next)} kg</b> (+${fmtKg(next - o.weightKg)})`
+      : `Reset: <b>${fmtKg(next)} kg</b> next time`;
+    return { kind: o.kind, line, amrap, double: o.doubleOffered ? o.double : null };
+  }
+  const line = lift.progress === 'band' ? (o.kind === 'progress' ? `Next time: <b>${h(hsBandText(t.band))}</b> (lighter band)` : `Next time: <b>${h(hsBandText(t.band || 'None'))}</b> again`)
+    : (o.kind === 'progress' ? `Next time: rings <b>${t.ringHeightCm} cm</b> (lower)` : `Next time: rings <b>${t.ringHeightCm ?? '?'} cm</b> again`);
+  return { kind: o.kind, line };
+}
+
+function hsToggleDouble(b) {
+  const blk = hsPlan().blocks[b];
+  const amrap = Object.values(blk.done).find(x => x.exercise === blk.exercise && x.kind === 'amrap');
+  if (!amrap) return;
+  const cur = amrap.doubleJump ?? HEAVY_PROGRAM.lifts[blk.exercise].doubleOn10;
+  saveHeavySets([{ ...amrap, doubleJump: !cur }]);
+  renderHeavySession();
+  renderHeavyCard();
+}
+
+function hsResultHtml(blk) {
+  const r = hsResult(blk);
+  if (!r) return '';
+  const dj = r.double == null ? '' : `<label class="hs-double"><input type="checkbox" ${r.double ? 'checked' : ''} onchange="hsToggleDouble(${blk.b})">
+    <span><b>Double jump</b> · ${r.amrap.reps} reps, so add ${fmtKg(HEAVY_PROGRAM.lifts[blk.exercise].incKg * 2)} kg instead</span></label>`;
+  return `<div class="hs-result ${r.kind}">${r.line}</div>${dj}`;
+}
+
+function hsSummaryHtml(plan) {
+  const tot = hsTotals(plan);
+  const lifts = plan.blocks.map(blk => {
+    const work = Object.values(blk.done).filter(x => x.exercise === blk.exercise && x.kind !== 'warmup').sort((a, c) => a.position - c.position);
+    const sets = !work.length ? 'Not done' : work.map(x => {
+      const load = blk.family === 'chin' ? (x.band ? hsBandText(x.band) : 'No band') : blk.family === 'row' ? `${x.ringHeightCm} cm` : `${fmtKg(x.weightKg)} kg`;
+      return `${load} × ${x.reps}${x.kind === 'amrap' ? ' (last)' : ''}`;
+    }).join(', ');
+    return `<div class="hs-sum-lift"><div class="hs-sum-name">${h(blk.label)}</div><div class="hs-sum-sets">${h(sets)}</div>${hsResultHtml(blk)}</div>`;
+  }).join('');
+  return `<div class="hs-body hs-summary">
+      ${tot.left ? `<div class="hs-ask">${tot.left} set${tot.left === 1 ? '' : 's'} not done</div>` : ''}
+      ${lifts}
+      <label class="input-lbl" for="hsNote">Note</label>
+      <textarea id="hsNote" class="hs-note-input" rows="3" placeholder="How did it go?">${h(plan.active?.note || '')}</textarea>
+    </div>
+    <div class="hs-panel">
+      <button class="card-log-btn hs-log" onclick="hsFinish()">FINISH SESSION</button>
+      <button class="hs-secondary" onclick="hsKeepGoing()">Keep going</button>
+    </div>`;
+}
+
 const hsLastSetTime = plan => plan.logged.reduce((m, s) => Math.max(m, Date.parse(s.timestamp) || 0), 0);
 
+let hsAutoCheckAt = 0;
 function hsTickClock() {
   if (!hsOpen) return;
+  if (Date.now() - hsAutoCheckAt > 60 * 1000) {
+    hsAutoCheckAt = Date.now();
+    if (heavyAutoFinish()) { closeHeavySession(); renderAll(); return; }
+  }
   const plan = hsPlan();
   const last = hsLastSetTime(plan);
   const rest = document.getElementById('hsRest');
@@ -2115,9 +2219,9 @@ function hsTickClock() {
 }
 
 function hsPanelHtml(plan, cur, blk) {
-  if (!cur) return `<div class="hs-all-done"><div class="hs-big">All sets done</div>
-    <button class="card-log-btn hs-log" onclick="hsFinish()">FINISH SESSION</button></div>`;
-  if (cur.blk.b !== blk.b) return `<div class="hs-all-done"><div class="hs-big">${h(blk.label)} done ✓</div>
+  if (!cur) return `<div class="hs-all-done"><div class="hs-big">All sets done</div>${hsResultHtml(blk)}
+    <button class="card-log-btn hs-log" onclick="hsShowSummary()">FINISH ›</button></div>`;
+  if (cur.blk.b !== blk.b) return `<div class="hs-all-done"><div class="hs-big">${h(blk.label)} done ✓</div>${hsResultHtml(blk)}
     <button class="card-log-btn hs-log" onclick="hsSelectBlock(${cur.blk.b})">NEXT: ${h(cur.blk.label.toUpperCase())} ›</button></div>`;
   const { slot } = cur;
   const d = hsEnsureDraft(cur);
@@ -2148,6 +2252,13 @@ function hsPanelHtml(plan, cur, blk) {
   const prop = slot.seconds != null ? 'seconds' : 'reps';
   const v = d[prop];
   const unit = prop === 'seconds' ? 's' : v === 1 ? 'rep' : 'reps';
+  if (slot.kind === 'amrap') {
+    const nums = Array.from({ length: HS_GRID_MAX }, (_, i) => i + 1);
+    const grid = nums.map(n => `<button class="${n === v ? 'active' : ''}${n < 5 ? ' low' : ''}" onclick="hsSetDraft('reps', ${n})">${n}</button>`).join('')
+      + `<button class="more${v > HS_GRID_MAX ? ' active' : ''}" onclick="hsSetDraft('reps', ${Math.max(v, HS_GRID_MAX) + 1})">${v > HS_GRID_MAX ? v : `${HS_GRID_MAX}+`}</button>`;
+    return `${head}${load}<div class="hs-grid">${grid}</div>
+      <button class="card-log-btn hs-log" id="hsLogBtn" onclick="hsLog()">DONE · ${v} ${unit.toUpperCase()}</button>`;
+  }
   return `${head}${load}
     <div class="stepper hs-reps">
       <button class="stepper-btn" onclick="hsStep('${prop}', -1)" aria-label="One fewer">−</button>
@@ -2183,12 +2294,19 @@ function renderHeavySession() {
   }).join('');
 
   const el = document.getElementById('heavySession');
+  if (hsView === 'summary' && plan.active) {
+    el.innerHTML = `<div class="hs-top"><button class="hs-icon" onclick="hsKeepGoing()" aria-label="Back to sets">‹</button>
+      <div class="hs-top-mid"><div class="hs-top-title">FINISH SESSION</div><div class="hs-top-sub">${h(hsDayLabel(plan))} · ${tot.all - tot.left} of ${tot.all} sets</div></div>
+      <span class="hs-icon"></span></div>${hsSummaryHtml(plan)}`;
+    return;
+  }
+  hsView = 'sets';
   el.innerHTML = `
     <div class="hs-top">
       <button class="hs-icon" onclick="closeHeavySession()" aria-label="Back to Today">‹</button>
       <div class="hs-top-mid"><div class="hs-top-title">${h(hsDayLabel(plan).toUpperCase())}</div>
         <div class="hs-top-sub">${plan.active ? '<span id="hsElapsed"></span> · ' : ''}${tot.all - tot.left} of ${tot.all} sets</div></div>
-      ${plan.active ? '<button class="hs-finish" onclick="hsFinish()">Finish</button>' : '<span class="hs-icon"></span>'}
+      ${plan.active && hsView === 'sets' ? '<button class="hs-finish" onclick="hsShowSummary()">Finish</button>' : '<span class="hs-icon"></span>'}
     </div>
     <div class="hs-pills">${pills}</div>
     <div class="hs-body"><div class="hs-list">${rows}</div></div>
