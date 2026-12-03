@@ -43,7 +43,7 @@ Pure functions: `nextSession`, `nextTarget`, `outcome`, `warmups`, `platesPerSid
 
 ### Task 5: Heavy card on Today (read-only)
 A card at the top of the current Today page showing the next session's lifts and weights. The Start button is disabled until Phase 3.
-- [ ] Shows the right next session from synced data, and updates after a sync
+- [x] Shows the right next session from synced data, and updates after a sync
 - Verify: Playwright screenshot with fixture data; **you check it on your phone against what you'd expect**
 - Files: `index.html`, `sw.js` · Deps: 4 · Size: XS
 

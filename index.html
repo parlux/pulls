@@ -127,6 +127,23 @@
   .log-summary-bar div.complete { background: var(--green); }
   .log-summary .log-date { font-family: var(--font-body); font-size: 12px; letter-spacing: 0; }
 
+  /* ─── HEAVY CARD (Today) ─── */
+  .heavy-card { background: var(--surface); border: 1px solid var(--accent); border-radius: 14px; padding: 14px; margin-bottom: 18px; display: grid; gap: 10px; }
+  .heavy-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .heavy-title { font-family: var(--font-display); font-size: 20px; white-space: nowrap; letter-spacing: 1.5px; color: var(--accent); line-height: 1; }
+  .heavy-meta { font-size: 11px; color: var(--muted); text-align: right; white-space: nowrap; }
+  .heavy-lifts { display: grid; gap: 8px; }
+  .heavy-lift { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; align-items: baseline; }
+  .heavy-lift-name { font-size: 15px; font-weight: 600; }
+  .heavy-lift-load { font-family: var(--font-display); font-size: 22px; letter-spacing: 0.5px; line-height: 1; text-align: right; font-variant-numeric: tabular-nums; }
+  .heavy-lift-load.ask { font-family: var(--font-body); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+  .heavy-lift-sub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .heavy-lift-why { font-size: 11px; color: var(--muted); text-align: right; white-space: nowrap; }
+  .heavy-lift-why.reset { color: var(--accent2); }
+  .heavy-lift-why.up { color: var(--green); }
+  .heavy-start { width: 100%; padding: 11px; border-radius: 10px; border: 1px dashed var(--border); background: none; color: var(--muted);
+    font-family: var(--font-display); font-size: 17px; letter-spacing: 2px; }
+
   .ex-group-lbl { margin: 16px 0 8px; color: var(--muted); }
   .ex-group-lbl:first-of-type { margin-top: 0; }
   .ex-row {
@@ -693,6 +710,7 @@
 <!-- ─── LOG VIEW ─── -->
 <div class="view active" id="viewToday">
   <div class="container">
+    <div id="heavyCard"></div>
     <div class="log-summary">
       <div class="log-summary-num" id="logSummaryNum"></div>
       <div class="log-summary-meta">
@@ -1716,6 +1734,61 @@ function warmups(ex, workKg, P = HP) {
 }
 // ─── END HEAVY PROGRAM ────────────────────────────────────────────────────────
 
+// ─── HEAVY CARD (Today) ───────────────────────────────────────────────────────
+// Read-only preview of the next GreySkull session. The session screen (Start) comes in Task 6.
+const setsText = sets => sets.map(x => String(x)).reduce((acc, x) => {
+  const last = acc[acc.length - 1];
+  if (last && last.x === x) last.n++; else acc.push({ x, n: 1 });
+  return acc;
+}, []).map(({ x, n }) => `${n}×${x.replace('-', '–')}`).join(', ');
+
+function heavyWhy(t) {
+  const o = t.from;
+  if (!o) return t.needsStart ? ['', 'first time'] : ['', ''];
+  if (t.needsStart) return ['', 'not recorded yet'];
+  if (o.kind === 'success') return ['up', `+${t.weightKg - o.weightKg} · ${o.amrapReps} reps last`];
+  if (o.kind === 'reset') return ['reset', `reset from ${o.weightKg}`];
+  if (o.kind === 'progress') return ['up', t.band ? 'lighter band' : 'rings lower'];
+  return ['', 'same as last'];
+}
+
+function heavyLoadText(t) {
+  if (t.family === 'chin') return t.band ? (t.band === 'None' ? 'No band' : t.band) : null;
+  if (t.family === 'row') return t.ringHeightCm != null ? `${t.ringHeightCm} cm` : null;
+  if (t.weightKg == null) return null;
+  return `${t.loadable ? t.weightKg : t.nearestKg} kg`;
+}
+
+function renderHeavyCard() {
+  const el = document.getElementById('heavyCard');
+  if (!el) return;
+  const next = nextSession(heavySessions, heavySets);
+  const last = heavyHistory(heavySessions, heavySets)[0]?.session;
+  const today = localDateKey(new Date());
+  const meta = !last ? 'No sessions yet' : last.date === today ? 'Done today ✓' : `Last ${fmtDow(last.date).slice(0, 3)} ${fmtDate(last.date)}`;
+  const day = next.lifts[1].family === 'deadlift' ? 'Deadlift day' : 'Squat day';
+  el.innerHTML = `
+    <div class="heavy-card">
+      <div class="heavy-head">
+        <span class="heavy-title">HEAVY · ${day.toUpperCase()}</span>
+        <span class="heavy-meta">${meta}</span>
+      </div>
+      <div class="heavy-lifts">${next.lifts.map(t => {
+        const load = heavyLoadText(t);
+        const [cls, why] = heavyWhy(t);
+        const askWhat = t.family === 'chin' ? 'Pick band' : t.family === 'row' ? 'Set height' : 'Set weight';
+        const cant = t.weightKg != null && t.loadable === false ? ` · can't load ${t.weightKg}` : '';
+        return `<div class="heavy-lift">
+          <span class="heavy-lift-name">${t.label}</span>
+          <span class="heavy-lift-load${load ? '' : ' ask'}">${load ?? askWhat}</span>
+          <span class="heavy-lift-sub">${setsText(t.sets)}${cant}</span>
+          <span class="heavy-lift-why ${cls}">${why}</span>
+        </div>`;
+      }).join('')}</div>
+      <button class="heavy-start" disabled>START · COMING SOON</button>
+    </div>`;
+}
+
 // ─── LOCAL-FIRST WRITES ───────────────────────────────────────────────────────
 // Writes land in local state and the cache straight away, flagged `pending` (an edit
 // stamp), and pushPending() upserts them to Supabase in batches. Ids are UUIDs made on
@@ -2109,6 +2182,7 @@ function useCurrentRingHeight() {
 function renderAll(background) {
   prefillVariants();
 
+  renderHeavyCard();
   renderCards();
   // A background refresh keeps unsaved notes unless the day has rolled over
   if (!background || calfDaySetOn !== localDateKey(new Date())) renderCalfForm();
