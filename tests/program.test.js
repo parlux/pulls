@@ -1,0 +1,98 @@
+// Task 4: the GreySkull rules (spec/SPEC-heavy-program.md). Numbers here are made up, not real training data.
+const { check, done } = require('./harness');
+const P = require('./program-lib')();
+
+// ── Helpers to build history ──
+let n = 0;
+const sessions = [], sets = [];
+function session(date, lifts) {
+  const id = `s${++n}`;
+  sessions.push({ id, date, startedAt: date + 'T07:00:00.000Z' });
+  let pos = 0;
+  for (const [exercise, list] of lifts) list.forEach((x, i) => sets.push({
+    id: `${id}-${pos}`, sessionId: id, date, exercise, position: ++pos,
+    kind: x.kind || (exercise === 'deadlift' || i === list.length - 1) && P.HEAVY_PROGRAM.lifts[exercise]?.incKg ? (x.kind || 'amrap') : 'work',
+    weightKg: x.w ?? null, reps: x.r ?? null, band: x.band || '', ringHeightCm: x.h ?? null, doubleJump: x.dj,
+  }));
+}
+const five = (w, last, more = {}) => [{ w, r: 5 }, { w, r: 5 }, { w, r: last, ...more }];
+const reset = () => { sessions.length = 0; sets.length = 0; };
+const next = () => P.nextSession(sessions, sets).lifts;
+const target = ex => P.nextTarget(ex, P.heavyHistory(sessions, sets));
+
+// ── Plates (8 kg bar; 20, 10, 5, 5, 2.5, 1.5, 0.5, 0.5 per side) ──
+const all = Array.from({ length: 91 }, (_, i) => 8 + i);
+check('every 1 kg step from 8 to 98 kg can be loaded', all.every(kg => P.canLoad(kg)), all.filter(kg => !P.canLoad(kg)).join(','));
+check('heaviest load is 98 kg; 99 cannot be loaded', P.maxLoadKg() === 98 && !P.canLoad(99));
+check('empty bar is no plates', JSON.stringify(P.platesPerSide(8)) === '[]');
+check('35 kg is 10 · 2.5 · 1 a side', JSON.stringify(P.platesPerSide(35)) === '[10,2.5,0.5,0.5]', JSON.stringify(P.platesPerSide(35)));
+check('41.5 kg rounds to 41 (ties go lighter), 120 clamps to 98', P.nearestLoadable(41.5) === 41 && P.nearestLoadable(120) === 98);
+
+// ── Progression (book Ch. 2 §4–5, in kg) ──
+reset(); session('2026-01-05', [['bench', five(50, 7)]]);
+check('success: bench +1 kg', target('bench').weightKg === 51);
+reset(); session('2026-01-05', [['bench', [{ w: 60, r: 5 }, { w: 60, r: 4 }, { w: 60, r: 3 }]]]);
+check('reset: 90% rounded down to an even kg (60 → 54)', target('bench').weightKg === 54, target('bench').weightKg);
+reset(); session('2026-01-05', [['bench', [{ w: 95, r: 5 }, { w: 95, r: 5 }, { w: 95, r: 4 }]]]);
+check('reset like the book\'s 210 lb bench: 95 → 85.5 → 84', target('bench').weightKg === 84);
+reset(); session('2026-01-05', [['deadlift', [{ w: 70, r: 4, kind: 'amrap' }]]]);
+check('deadlift reset: 70 → 63 → 62', target('deadlift').weightKg === 62);
+reset(); session('2026-01-05', [['deadlift', [{ w: 30, r: 5, kind: 'warmup' }, { w: 70, r: 6, kind: 'amrap' }]]]);
+check('deadlift success: +2 kg, warm-ups ignored', target('deadlift').weightKg === 72);
+reset(); session('2026-01-05', [['seated-press', five(20, 11)]]);
+check('press 10+ reps: double jump on by default (+2)', target('seated-press').weightKg === 22 && target('seated-press').from.doubleOffered);
+reset(); session('2026-01-05', [['box-squat', five(40, 14)]]);
+check('squat 10+ reps: double jump off by default (+1)', target('box-squat').weightKg === 41);
+reset(); session('2026-01-05', [['box-squat', five(40, 14, { dj: true })]]);
+check('squat double jump chosen on the AMRAP screen: +2', target('box-squat').weightKg === 42);
+reset(); session('2026-01-05', [['seated-press', five(20, 12, { dj: false })]]);
+check('press double jump declined: +1', target('seated-press').weightKg === 21);
+reset(); session('2026-01-05', [['bench', [{ w: 30, r: 5 }, { w: 50, r: 5 }, { w: 50, r: 6 }]]]);
+check('the weight actually lifted carries forward (last working set)', target('bench').weightKg === 51);
+reset();
+check('no history: asks for a starting weight', target('bench').needsStart && target('bench').weightKg === null);
+reset(); session('2026-01-05', [['box-squat', five(97, 6)]]);
+check('97 + 1 = 98 kg is still loadable', target('box-squat').weightKg === 98 && target('box-squat').loadable === true);
+reset(); session('2026-01-05', [['box-squat', five(98, 12, { dj: true })]]);
+check('100 kg cannot be loaded: nearest is 98', target('box-squat').weightKg === 100 && !target('box-squat').loadable && target('box-squat').nearestKg === 98);
+
+// ── 6–8 lifts ──
+reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Purple' }, { r: 8, band: 'Purple' }]]]);
+check('chin-ups: both sets at 8 → next lighter band', target('chin-up').band === 'Orange');
+reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Purple' }, { r: 7, band: 'Purple' }]]]);
+check('chin-ups: short of 8 → same band', target('chin-up').band === 'Purple');
+reset(); session('2026-01-05', [['chin-up', [{ r: 8 }, { r: 8 }]]]);
+check('chin-ups with no band recorded → ask', target('chin-up').needsStart && target('chin-up').band === null);
+reset(); session('2026-01-05', [['inverted-row', [{ r: 8, h: 60 }, { r: 9, h: 60 }]]]);
+check('ring rows: both at 8 → rings 5 cm lower', target('inverted-row').ringHeightCm === 55);
+reset(); session('2026-01-05', [['inverted-row', [{ r: 8, h: 10 }, { r: 8, h: 10 }]]]);
+check('ring rows never go below 10 cm', target('inverted-row').ringHeightCm === 10);
+reset(); session('2026-01-05', [['inverted-row', [{ r: 6 }, { r: 6 }]]]);
+check('ring rows with no height recorded → ask', target('inverted-row').needsStart);
+
+// ── Rotation: by session order, not weekday (book Ch. 3) ──
+reset();
+session('2026-01-05', [['bench', five(50, 6)], ['box-squat', five(40, 8)], ['inverted-row', [{ r: 6, h: 60 }, { r: 6, h: 60 }]]]);
+let l = next();
+check('after bench + squat: press, deadlift, chin-ups', l.map(x => x.exercise).join() === 'seated-press,deadlift,chin-up', l.map(x => x.exercise).join());
+session('2026-01-07', [['seated-press', five(20, 6)], ['deadlift', [{ w: 60, r: 6, kind: 'amrap' }]], ['chin-up', [{ r: 6, band: 'Purple' }, { r: 6, band: 'Purple' }]]]);
+l = next();
+check('after deadlift: squat again (S D → S), bench, ring rows', l.map(x => x.exercise).join() === 'bench,box-squat,inverted-row', l.map(x => x.exercise).join());
+session('2026-01-19', [['bench', five(51, 6)], ['box-squat', five(41, 8)], ['inverted-row', [{ r: 6, h: 60 }, { r: 6, h: 60 }]]]);
+l = next();
+check('after S D S: squat starts the next cycle (missed week makes no difference)', l[1].exercise === 'box-squat' && l[0].exercise === 'seated-press', l.map(x => x.exercise).join());
+session('2026-01-21', [['seated-press', five(21, 6)], ['box-squat', five(42, 8)], ['chin-up', [{ r: 7, band: 'Purple' }, { r: 6, band: 'Purple' }]]]);
+check('after S S: deadlift', next()[1].exercise === 'deadlift');
+check('weights carry through the rotation', next()[0].weightKg === 52 && next()[1].weightKg === 62 && next()[2].ringHeightCm === 60, JSON.stringify(next().map(x => [x.exercise, x.weightKg, x.band, x.ringHeightCm])));
+reset();
+check('first ever session: bench, squat, ring rows, all asking for a start', next().map(x => x.exercise).join() === 'bench,box-squat,inverted-row' && next().every(x => x.needsStart));
+
+// ── Warm-ups ──
+const w = (ex, kg) => P.warmups(ex, kg).map(s => s.seconds ? `${s.exercise}:${s.seconds}s` : s.weightKg == null ? `${s.exercise}x${s.reps}` : `${s.weightKg}x${s.reps}`).join(' ');
+check('squat 40: prep, bar x10, 18x5 x2, 28x5, 34x3', w('box-squat', 40) === 'squat-assisted-full-depthx5 back-squat-overcoming:6s back-squat-overcoming:6s back-squat-overcoming:6s 8x10 18x5 18x5 28x5 34x3', w('box-squat', 40));
+check('press 14: bar x10, then 10x5, 12x3 (45% is under the bar)', w('seated-press', 14) === '8x10 10x5 12x3', w('seated-press', 14));
+check('deadlift 60: 30x5, 42x5, 51x3', w('deadlift', 60) === '30x5 42x5 51x3', w('deadlift', 60));
+check('bench 10: no step repeats or reaches the working weight', w('bench', 10) === '8x10 9x3', w('bench', 10));
+check('ring rows and chin-ups: no warm-ups', P.warmups('inverted-row', 0).length === 0 && P.warmups('chin-up', 0).length === 0);
+
+done();

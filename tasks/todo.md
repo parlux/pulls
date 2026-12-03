@@ -21,23 +21,23 @@ Add `heavySessions` and `heavySets` to `SYNC_TABLES` (sessions first), with cach
 
 ### Task 3: Import Hevy history
 Generator (scratchpad) → `supabase/heavy_import.sql` (gitignored), per SPEC-hevy-import.
-- [ ] 60 sessions and 655 sets; split squats and other programs excluded; unknown exercise names stop it
-- [ ] Re-running changes nothing (deterministic ids, `on conflict do nothing`)
-- [ ] **Gate:** you run it; the closing counts match
+- [x] 60 sessions and 655 sets; split squats and other programs excluded; unknown exercise names stop it
+- [x] Re-running changes nothing (deterministic ids, `on conflict do nothing`)
+- [x] **Gate:** you run it; the closing counts match
 - Verify: generator summary of the last 5 sessions against Hevy; counts query
 - Files: none committed · Deps: 1 (run) · Size: S
 
 ### Checkpoint A
-- [ ] Imported history is in Supabase and visible in `training_log`
+- [x] Imported history is in Supabase and visible in `training_log`
 - [ ] The app syncs it to the device (cache holds 60 sessions)
 
 ## Phase 2: Program
 
 ### Task 4: `HEAVY_PROGRAM` and its rules
 Pure functions: `nextSession`, `nextTarget`, `outcome`, `warmups`, `platesPerSide`, per SPEC-heavy-program.
-- [ ] The book's examples pass (reset to 90% rounded down to an even kg; double jump only when on; S-D-S rotation across a missed session; bench and press alternating, with the pull lift following)
-- [ ] Every 1 kg step from 8 to 98 kg loads correctly; 99+ is flagged
-- [ ] On the imported history: **seated press 14 → box squat 34 → chin-ups**; deadlift 46 and bench 36 next
+- [x] The book's examples pass (reset to 90% rounded down to an even kg; double jump only when on; S-D-S rotation across a missed session; bench and press alternating, with the pull lift following)
+- [x] Every 1 kg step from 8 to 98 kg loads correctly; 99+ is flagged
+- [x] On the imported history: **seated press 14 → box squat 34 → chin-ups**; deadlift 46 and bench 36 next
 - Verify: `node tests/program.test.js`
 - Files: `index.html`, `sw.js`, `tests/program.test.js` · Deps: 2 · Size: S
 

@@ -1547,6 +1547,175 @@ function deleteHeavySession(id) {
   pushPending();
 }
 
+// ─── HEAVY PROGRAM ────────────────────────────────────────────────────────────
+// GreySkull LP base program, my version. Spec: spec/SPEC-heavy-program.md (book: Greyskull LP 3rd ed.).
+// Pure functions only (no DOM, no globals but HEAVY_PROGRAM): tests/program.test.js runs this section in Node.
+// Where I am in the program is never stored: it is worked out from the logged sets every time.
+// Program changes (increments, lifts, warm-ups) are edits to HEAVY_PROGRAM.
+const HEAVY_PROGRAM = {
+  id: 'gslp-v1',
+  barKg: 8,
+  platesPerSide: [20, 10, 5, 5, 2.5, 1.5, 0.5, 0.5], // what's owned, per side
+  upper: ['bench', 'seated-press'],                  // alternate every session
+  lowerCycle: ['box-squat', 'deadlift', 'box-squat'], // squat, deadlift, squat, repeat
+  pullFor: { bench: 'inverted-row', press: 'chin-up' }, // pull lift follows the upper lift's family
+  ringStepCm: 5, ringMinCm: 10,
+  bands: ['Purple + Orange', 'Purple + Red', 'Purple', 'Orange', 'Red'], // heaviest assist first
+  lifts: {
+    'bench':          { family: 'bench',    label: 'Bench',          sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper' },
+    'seated-press':   { family: 'press',    label: 'Seated press',   sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper', alt: 'standing-press' },
+    'standing-press': { family: 'press',    label: 'Standing press', sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper', alt: 'seated-press' },
+    'box-squat':      { family: 'squat',    label: 'Box squat',      sets: [5, 5, '5+'], incKg: 1, doubleOn10: false, warmup: 'squat', alt: 'back-squat' },
+    'back-squat':     { family: 'squat',    label: 'Back squat',     sets: [5, 5, '5+'], incKg: 1, doubleOn10: false, warmup: 'squat', alt: 'box-squat' },
+    'deadlift':       { family: 'deadlift', label: 'Deadlift',       sets: ['5+'],       incKg: 2, doubleOn10: false, warmup: 'deadlift' },
+    'chin-up':        { family: 'chin',     label: 'Chin-ups',       sets: ['6-8', '6-8'], progress: 'band' },
+    'inverted-row':   { family: 'row',      label: 'Ring rows',      sets: ['6-8', '6-8'], progress: 'ring' },
+  },
+  // [fraction of working weight | 'bar', reps, times]; ramp from the book's own examples (last warm-up ~85% x3)
+  warmups: {
+    upper:    [['bar', 10, 1], [0.45, 5, 2], [0.70, 5, 1], [0.85, 3, 1]],
+    squat:    [['bar', 10, 1], [0.45, 5, 2], [0.70, 5, 1], [0.85, 3, 1]],
+    deadlift: [[0.50, 5, 1], [0.70, 5, 1], [0.85, 3, 1]],
+  },
+  // Done before the squat's barbell warm-ups
+  squatPrep: [
+    { exercise: 'squat-assisted-full-depth', label: 'Assisted full-depth squats', reps: 5, times: 1 },
+    { exercise: 'back-squat-overcoming', label: 'Overcoming back squat', seconds: 6, times: 3 },
+  ],
+};
+
+const HP = HEAVY_PROGRAM;
+const heavyLift = ex => HP.lifts[ex];
+const isFivePlus = ex => !!heavyLift(ex)?.incKg;
+
+// Plates for one side, largest first, or null if the weight can't be loaded with what's owned
+function platesPerSide(kg, P = HP) {
+  let left = Math.round((kg - P.barKg) / 2 * 100) / 100;
+  if (left < 0) return null;
+  const out = [];
+  for (const p of [...P.platesPerSide].sort((a, b) => b - a)) {
+    if (p <= left + 1e-9) { out.push(p); left = Math.round((left - p) * 100) / 100; }
+  }
+  return left < 1e-9 ? out : null;
+}
+const maxLoadKg = (P = HP) => P.barKg + 2 * P.platesPerSide.reduce((a, b) => a + b, 0);
+const canLoad = (kg, P = HP) => platesPerSide(kg, P) !== null;
+
+// Nearest loadable weight (ties go lighter); clamps to the bar and the heaviest load
+function nearestLoadable(kg, P = HP) {
+  const max = maxLoadKg(P);
+  const t = Math.min(Math.max(kg, P.barKg), max);
+  for (let d = 0; d <= max; d += 0.5) {
+    if (canLoad(t - d, P)) return t - d;
+    if (canLoad(t + d, P)) return t + d;
+  }
+  return P.barKg;
+}
+
+// Sessions newest first, each with its sets in order: [{ session, sets }]
+function heavyHistory(sessions, sets) {
+  const by = new Map();
+  sets.forEach(s => { if (!by.has(s.sessionId)) by.set(s.sessionId, []); by.get(s.sessionId).push(s); });
+  const key = r => (r.date || '') + ' ' + (r.startedAt || r.timestamp || '');
+  return sessions
+    .filter(r => by.has(r.id))
+    .sort((a, b) => key(b).localeCompare(key(a)))
+    .map(session => ({ session, sets: by.get(session.id).slice().sort((a, b) => a.position - b.position) }));
+}
+
+const workSets = (sets, ex) => sets.filter(s => s.exercise === ex && s.kind !== 'warmup');
+const familyOf = ex => heavyLift(ex)?.family
+  || { 'goblet-squat': 'squat', 'squat-assisted-full-depth': 'squat', 'back-squat-overcoming': 'squat' }[ex] || null;
+
+// What a session's work sets mean for next time: success, reset, or (for 6-8 lifts) progress
+function outcome(ex, sets) {
+  const lift = heavyLift(ex);
+  const work = workSets(sets, ex);
+  if (!lift || !work.length) return null;
+  if (lift.incKg) {
+    const top = work.find(s => s.kind === 'amrap') || work[work.length - 1];
+    const weightKg = top.weightKg;
+    if (weightKg == null) return null;
+    const hit = work.every(s => (s.reps ?? 0) >= 5);
+    const amrapReps = top.reps ?? 0;
+    const doubleOffered = hit && amrapReps >= 10;
+    const double = doubleOffered && (top.doubleJump ?? lift.doubleOn10);
+    return { kind: hit ? 'success' : 'reset', weightKg, amrapReps, doubleOffered, double };
+  }
+  const topped = work.length >= 2 && work.every(s => (s.reps ?? 0) >= 8);
+  return { kind: topped ? 'progress' : 'repeat', band: work[0].band || '', ringHeightCm: work[0].ringHeightCm ?? null };
+}
+
+// Next weight after an outcome. Reset: 90%, rounded down to an even kg (book: "next nearest 2 kilo increment")
+function nextWeight(ex, o, P = HP) {
+  const lift = P.lifts[ex];
+  if (o.kind === 'success') return o.weightKg + lift.incKg * (o.double ? 2 : 1);
+  return Math.max(P.barKg, Math.floor(o.weightKg * 0.9 / 2) * 2);
+}
+
+// Target for the next time this exercise is done. Fields left null need asking (no history).
+function nextTarget(ex, history, P = HP) {
+  const lift = P.lifts[ex];
+  const last = history.find(h => workSets(h.sets, ex).length);
+  const base = { exercise: ex, label: lift.label, family: lift.family, sets: lift.sets };
+  if (!last) return { ...base, weightKg: null, band: null, ringHeightCm: null, needsStart: true };
+  const o = outcome(ex, last.sets);
+  if (lift.incKg) {
+    let w = nextWeight(ex, o, P);
+    const loadable = canLoad(w, P);
+    return { ...base, weightKg: w, loadable, nearestKg: loadable ? w : nearestLoadable(w, P), from: o, lastDate: last.session.date };
+  }
+  if (lift.progress === 'band') {
+    // A band not recorded (e.g. Hevy imports) means asking on the first session
+    const i = P.bands.indexOf(o.band);
+    const band = i < 0 ? null : o.kind === 'progress' ? (P.bands[i + 1] ?? 'None') : o.band;
+    return { ...base, band, needsStart: band == null, from: o, lastDate: last.session.date };
+  }
+  const h = o.ringHeightCm;
+  const ringHeightCm = h == null ? null : o.kind === 'progress' ? Math.max(P.ringMinCm, h - P.ringStepCm) : h;
+  return { ...base, ringHeightCm, needsStart: h == null, from: o, lastDate: last.session.date };
+}
+
+// Which upper and lower lift come next, from the order of past sessions (weekdays don't matter)
+function nextRotation(history, P = HP) {
+  const fam = h => new Set(h.sets.filter(s => s.kind !== 'warmup').map(s => familyOf(s.exercise)));
+  const lastUpper = history.map(fam).find(f => f.has('bench') || f.has('press'));
+  const upperFamily = !lastUpper ? 'bench' : lastUpper.has('bench') && !lastUpper.has('press') ? 'press' : 'bench';
+  const lowers = history.map(fam).filter(f => f.has('squat') || f.has('deadlift')).slice(0, 2).map(f => f.has('deadlift') ? 'D' : 'S');
+  // Cycle S D S: after D comes S; after S, S again only if the one before was D
+  const lower = !lowers.length ? 'S' : lowers[0] === 'D' ? 'S' : lowers[1] === 'D' ? 'S' : 'D';
+  return { upperFamily, lower };
+}
+
+// The next session: upper lift, then squat or deadlift, then the pull lift that goes with the upper lift
+function nextSession(sessions, sets, P = HP) {
+  const history = heavyHistory(sessions, sets);
+  const { upperFamily, lower } = nextRotation(history, P);
+  const upperEx = P.upper.find(ex => P.lifts[ex].family === upperFamily);
+  const lowerEx = lower === 'D' ? 'deadlift' : P.lowerCycle.find(ex => P.lifts[ex].family === 'squat');
+  const pullEx = P.pullFor[upperFamily];
+  return { program: P.id, lifts: [upperEx, lowerEx, pullEx].map(ex => nextTarget(ex, history, P)) };
+}
+
+// Warm-up sets for a working weight, rounded to loadable weights; steps under the bar or repeating the last weight are dropped
+function warmups(ex, workKg, P = HP) {
+  const lift = P.lifts[ex];
+  if (!lift?.warmup || workKg == null) return [];
+  const out = [];
+  if (lift.warmup === 'squat') P.squatPrep.forEach(w => {
+    for (let i = 0; i < w.times; i++) out.push({ exercise: w.exercise, label: w.label, kind: 'warmup', reps: w.reps ?? null, seconds: w.seconds ?? null, weightKg: null });
+  });
+  let prev = null;
+  for (const [f, reps, times] of P.warmups[lift.warmup]) {
+    const kg = f === 'bar' ? P.barKg : nearestLoadable(Math.round(workKg * f), P);
+    if (kg < P.barKg || kg >= workKg || kg === prev) continue;
+    for (let i = 0; i < times; i++) out.push({ exercise: ex, label: lift.label, kind: 'warmup', reps, seconds: null, weightKg: kg });
+    prev = kg;
+  }
+  return out;
+}
+// ─── END HEAVY PROGRAM ────────────────────────────────────────────────────────
+
 // ─── LOCAL-FIRST WRITES ───────────────────────────────────────────────────────
 // Writes land in local state and the cache straight away, flagged `pending` (an edit
 // stamp), and pushPending() upserts them to Supabase in batches. Ids are UUIDs made on
