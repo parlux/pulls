@@ -16,7 +16,7 @@ const tables = () => ({
     set(B, '2026-11-04', 'inverted-row', 'work', null, 7), set(B, '2026-11-04', 'inverted-row', 'work', null, 6),
   ],
 });
-const shot = async (page, name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+const shot = async (page, name) => { if (process.env.SHOTS) await page.waitForSelector('#loadingOverlay', { state: 'detached' }).catch(() => {}), await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
 const text = (page, sel) => page.$eval(sel, el => el.innerText.replace(/\s+/g, ' ')).catch(() => '');
 const logged = page => page.evaluate(() => { const s = activeHeavySession(); return s ? heavySets.filter(x => x.sessionId === s.id).sort((a, b) => a.position - b.position) : []; });
 const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.click('#hsLogBtn'); };
