@@ -18,9 +18,9 @@ Three sessions a week. The rotation follows **session order, not weekdays**: the
 |---|---|
 | Lower | Squat, deadlift, squat, then repeat. The book's day A / B / C are positions 1, 2, 3. |
 | Upper | Bench and press alternate every session, separately from the lower track |
-| Pull | Chin-ups and rows alternate every session (open question 2) |
+| Pull | Tied to the upper lift: **rows with bench**, **chin-ups with seated press** |
 
-Session order (Ch. 2 §2, the upper lift first): **upper → lower → pull**.
+Session order: **upper → lower → pull**. The upper lift comes first, as the book says (Ch. 2 §2).
 
 ### Lifts
 
@@ -28,7 +28,7 @@ Session order (Ch. 2 §2, the upper lift first): **upper → lower → pull**.
 |---|---|---|---|---|
 | `bench` | upper | 2×5, 1×5+ | 1 kg | |
 | `seated-press` | upper | 2×5, 1×5+ | 1 kg | Replaced `standing-press`. The swap option keeps standing press with its own history. |
-| `box-squat` | lower | 2×5, 1×5+ | 1 kg (open question 1) | Main squat |
+| `box-squat` | lower | 2×5, 1×5+ | 1 kg | Main squat |
 | `deadlift` | lower | 1×5+ | 2 kg | Ch. 2 §3 |
 | `chin-up` | pull | 2×6–8 | band ladder | Band-assisted (`CHINUP_BANDS`), Ch. 4 §1 |
 | `row` | pull | 2×6–8 | 1 kg | Ch. 4 §1 |
@@ -55,7 +55,7 @@ Rounded to the nearest loadable weight, and dropped if under the bar or the same
 
 | Lift | Warm-up |
 |---|---|
-| Box squat | assisted full-depth squats ×5 → overcoming back squats 3 × 6 s pushes (open question 3) → bar ×10 → 45% ×5 ×2 → 70% ×5 → 85% ×3 |
+| Box squat | assisted full-depth squats ×5 → overcoming back squats 3 × 6 s pushes → bar ×10 → 45% ×5 ×2 → 70% ×5 → 85% ×3 |
 | Bench, press | bar ×10 → 45% ×5 ×2 → 70% ×5 → 85% ×3 |
 | Deadlift | 50% ×5 → 70% ×5 → 85% ×3 |
 | Row | 50% ×5 |
@@ -87,7 +87,7 @@ const HEAVY_PROGRAM = {
   tracks: {
     upper: ['bench', 'seated-press'],
     lower: ['box-squat', 'deadlift', 'box-squat'],
-    pull:  ['chin-up', 'row'],
+    pull:  { bench: 'row', 'seated-press': 'chin-up' },   // follows the upper lift
   },
   lifts: {
     'box-squat': { lift: 'squat', sets: '2x5,1x5+', incKg: 1, doubleOn10: false, warmup: 'squat' },
@@ -132,10 +132,10 @@ These pure functions take history and the program, and return data with no DOM:
 - The book's plug-ins beyond chins and rows (curls, neck, conditioning, and so on).
 - Bodyweight tracking, and weighted chin-ups once the bands run out (that becomes a program change when I get there).
 
-## Open questions
+## Resolved (2026-12-03)
 
-1. **Box squat increment:** 1 kg (as I said) or 2 kg (the book's lower-body increment)? Defaulting to 1 kg.
-2. **Chins and rows:** do they alternate each session (the default above), or are both done every session?
-3. **Overcoming back squats:** how many pushes, and how long each? Defaulting to 3 × 6 s.
-4. **Upper lift first, then squat/deadlift**, as the book says? Defaulting to yes.
-5. **Chin-ups in two places:** easy strength already does daily band chin-ups. Keep both, or drop the heavy-day chins on days you've done easy-strength chins?
+1. Box squat increment: 1 kg.
+2. Rows go with bench and chin-ups go with seated press, so the pull lift follows the upper lift.
+3. Overcoming back squats: 3 × 6 s pushes.
+4. Order as the book says: upper lift first, then squat or deadlift, then the pull lift.
+5. Chin-ups are kept in both easy strength and heavy days. The two programs aren't linked.
