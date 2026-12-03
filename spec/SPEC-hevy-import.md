@@ -45,14 +45,14 @@ This is right for the normal sessions. About 7 experimental sessions (Aug–Sep 
 
 ## Field mapping
 
-- **Session id:** a UUID v5 (fixed namespace) built from `hevy:` + `start_time`. **Set id:** built from `hevy:` + `start_time` + `exercise_title` + `set_index`. The same CSV always produces the same ids.
+- **Session id:** `md5('hevy:' + start)::uuid`, worked out inside Postgres. **Set id:** `md5('hevy:' + start + ':' + exercise + ':' + set_index)::uuid`. The same CSV always produces the same ids.
 - **Session columns:** `date` = the local date from `start_time`. `started_at` / `finished_at` = `start_time` / `end_time` in `Australia/Melbourne`. `day` = null. `program` = `'hevy'`. `source` = `'hevy'`. `note` = the Hevy title.
 - **Set columns:** `position` = the order of the set in the file within the session. `exercise_notes` goes onto the first set of that exercise in the session.
 - **`date` and `timestamp`:** taken from the session start.
 
 ## Output
 
-`supabase/heavy_import.sql` (gitignored, never committed):
+Five self-contained parts of about 10 KB each (12 sessions per part), small enough to paste into the Supabase SQL editor on a phone. They're delivered in chat, never committed. Originally this was one 124 KB file, which was too big to paste on a phone.
 - `insert … on conflict (id) do nothing`, so re-running is safe and never overwrites rows I've since edited in the app.
 - It runs in a single transaction.
 - It ends with a check: `select count(*)` for sessions and sets with `source = 'hevy'`. Expected: 60 sessions, and 672 minus 17 split-squat sets = **655 sets**.
