@@ -6,6 +6,8 @@ Status: approved 2026-12-03 · Map: [capability-map.md](capability-map.md) · Mo
 
 One **Stats** tab replaces Progress and History, with a program filter at the top: **Daily · Calf · Lift**. It adds heavy-training charts with e1RM as the main measure. The tab bar becomes **Today · Stats**.
 
+> **Update 2026-12-04:** the History section is removed. Fixing a mistake moved to where it's logged: the Easy log sheet lists today's sets (S1, S2 …); tap one to change its reps or version, or remove it, with an Undo bar after logging, changing or removing a set. Calf already worked this way in its set sheet (any day). Each filter keeps its CSV button at the bottom of Stats. Only today's daily sets can be changed; the per-day "change version" sheet is gone. Lift history lives in the heavy session's lift sheet. The sections below are kept as the original design.
+
 ## Structure
 
 `Stats` → segmented filter **Daily | Calf | Lift** (the last choice is remembered on this device), then two sections under that filter: **Progress** (charts) and **History** (the log list). An `All` option in the History section keeps today's combined list.

@@ -66,22 +66,17 @@ const chart = page => page.evaluate(() => liftChart && { e: liftChart.data.datas
   check('"View progress" opens Stats on Daily, at that exercise', await page.isVisible('#viewStats') && await page.evaluate(() => statsFilter === 'daily' && progressEx === 'deadbug')
     && /Dead ?bugs?/i.test(await text(page, '#exPills .pill.active')), await text(page, '#exPills .pill.active'));
 
-  // ── Daily: rank, exercise charts, workouts history ──
+  // ── Daily: rank, exercise charts, CSV (no History) ──
   check('Daily: rank card, exercise pills (no calf pill), range strip', await page.isVisible('#rankCard .rank-card') && await page.isVisible('#exPills') && await page.isVisible('#rangeStrip')
     && !/Calf/.test(await text(page, '#exPills')));
-  check('Daily history: Daily | All, the workouts list and its CSV', (await text(page, '#historyFilter')) === 'Daily All' && /Workout/i.test(await text(page, '#historyList'))
-    && !/Lift/i.test(await text(page, '#historyList')) && /Export CSV/i.test(await text(page, '#historyExport')), `${await text(page, '#historyFilter')} | ${(await text(page, '#historyList')).slice(0, 200)}`);
+  check('no History list; Daily CSV at the bottom', !(await page.$('#historyList')) && (await text(page, '#statsExport')) === 'DAILY CSV', await text(page, '#statsExport'));
   await shot(page, 's1-daily');
-  await page.click('#historyFilter .pill:text-is("All")');
-  check('All: every program in one list, with all three CSVs', /Workout/i.test(await text(page, '#historyList')) && /Lift/i.test(await text(page, '#historyList'))
-    && /Workouts CSV.*Calf CSV.*Lift CSV/i.test(await text(page, '#historyExport')), await text(page, '#historyExport'));
-  await page.click('#historyFilter .pill:text-is("Daily")');
 
   // ── Calf ──
   await page.click('#statsFilter button[data-f=calf]');
   check('Calf: block timeline, no rank card, pills or range strip', !(await page.isVisible('#rankCard')) && !(await page.isVisible('#exPills')) && !(await page.isVisible('#rangeStrip'))
     && (await page.$eval('#progressBody', el => el.innerHTML.length)) > 0);
-  check('Calf history: Calf | All, calf CSV', (await text(page, '#historyFilter')) === 'Calf All' && /Export CSV/i.test(await text(page, '#historyExport')));
+  check('Calf CSV', (await text(page, '#statsExport')) === 'CALF CSV', await text(page, '#statsExport'));
   await shot(page, 's2-calf');
 
   // ── Lift ──
@@ -116,21 +111,8 @@ const chart = page => page.evaluate(() => liftChart && { e: liftChart.data.datas
   c = await chart(page);
   check('ring rows: ring-height change marked (60 → 55 cm)', JSON.stringify(c.runs) === '["60 cm","55 cm"]', JSON.stringify(c));
 
-  // ── Lift history ──
-  const cards = await page.$$eval('#historyList .lift-hist', els => els.map(e => e.querySelector('.lift-hist-title').innerText));
-  check('Lift history: one card per session, newest first, Hevy titles kept', cards.join(' | ') === 'Squat day | Deadlift day | Squat day | Day B | Day A/C', cards.join(' | '));
-  t = await text(page, '#historyList .lift-hist >> nth=0');
-  check('card: working sets per lift, warm-ups folded, the note', /Box squat 50 kg × 5, 5, 20/i.test(t) && /Seated press 34 kg × 5, 5, 9/i.test(t) && /Chin-ups Orange × 7, 6/i.test(t)
-    && /felt strong/.test(t) && /1 warm-up set/.test(t) && !/Assisted full-depth/i.test(t), t);
-  check('warm-up rows hidden until tapped', !(await page.isVisible('#historyList .lift-hist >> nth=0 >> .hist-records')));
-  await page.click('#historyList .lift-hist >> nth=2 >> summary');
-  t = await text(page, '#historyList .lift-hist >> nth=2 >> .hist-records');
-  check('tap expands every set, warm-ups included', await page.isVisible('#historyList .lift-hist >> nth=2 >> .hist-records') && /Box squat · Warm-up 24 kg × 5/.test(t) && (t.match(/·/g) || []).length === 10, t);
-  await page.evaluate(() => document.getElementById('historyList').scrollIntoView());
-  await shot(page, 's5-lift-history');
-
   // ── Lift CSV ──
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#historyExport .export-btn:text-is("Lift CSV")')]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#statsExport .export-btn:text-is("Lift CSV")')]);
   const csv = await (async () => { const s = await dl.createReadStream(); let b = ''; for await (const ch of s) b += ch; return b; })();
   const lines = csv.split('\r\n');
   check('Lift CSV: one row per set (= heavy_sets), heavy_sets columns', lines.length - 1 === nSets && lines[0] === 'id,session_id,date,exercise,lift,position,kind,weight_kg,reps,seconds,band,ring_height_cm,box_height_cm,double_jump,target_weight_kg,target_reps,note,timestamp'

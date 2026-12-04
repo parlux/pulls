@@ -423,52 +423,6 @@
   .card-log-btn:hover { background: #f0b030; }
   .card-log-btn:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
 
-  /* ─── HISTORY VIEW ─── */
-  .section-title {
-    font-family: var(--font-display); font-size: 22px; letter-spacing: 1px;
-    margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
-    display: flex; align-items: center; justify-content: space-between;
-  }
-
-  .history-list { display: flex; flex-direction: column; gap: 8px; }
-  .hist-item {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 8px; padding: 14px 16px; animation: slideIn 0.2s ease;
-  }
-  .hist-head {
-    display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px;
-  }
-  .hist-date { font-family: var(--font-display); font-size: 20px; color: var(--accent); line-height: 1; }
-  .hist-dow { font-size: 10px; color: var(--muted); font-weight: 500; letter-spacing: 0.06em; }
-  .hist-exercises { display: flex; flex-direction: column; gap: 5px; }
-  .hist-ex {
-    display: grid; grid-template-columns: 72px 1fr auto; gap: 8px;
-    align-items: baseline; font-size: 13px;
-  }
-  .hist-ex-name { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-  .hist-ex-vol { font-weight: 600; }
-  .hist-ex-var { font-size: 11px; color: var(--muted); text-align: right; }
-  button.hist-ex-var {
-    justify-self: end; border: 1px solid var(--border); background: var(--surface2); border-radius: 999px;
-    padding: 2px 9px; font-family: var(--font-body); font-weight: 600; cursor: pointer; white-space: nowrap;
-  }
-  button.hist-ex-var::after { content: ' ▾'; font-size: 9px; }
-  button.hist-ex-var:hover, button.hist-ex-var:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
-  .hist-records {
-    margin-top: 8px; border-top: 1px solid var(--border);
-    padding-top: 8px; display: flex; flex-direction: column; gap: 4px;
-  }
-  .hist-record {
-    display: flex; align-items: center; justify-content: space-between;
-    font-size: 11px; color: var(--muted);
-  }
-  .hist-del {
-    background: none; border: none; color: var(--muted); cursor: pointer;
-    font-size: 14px; padding: 2px 6px; border-radius: 3px; line-height: 1;
-    font-family: var(--font-body);
-  }
-  .hist-del:hover { color: var(--accent2); }
-
   .export-btn {
     background: none; border: 1px solid var(--border); color: var(--muted);
     border-radius: 6px; padding: 6px 12px; cursor: pointer;
@@ -477,24 +431,8 @@
   }
   .export-btn:hover { border-color: var(--accent); color: var(--accent); }
   .export-btns { display: flex; gap: 6px; }
-  .hist-filter { padding: 0 0 12px; }
-  .hist-kind {
-    font-size: 9px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
-    border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; margin-right: 6px;
-  }
-  .hist-kind.calf { color: var(--accent); border-color: var(--accent); }
-  .hist-kind.lift { color: var(--green); border-color: var(--green); }
+  .stats-export { flex-wrap: wrap; justify-content: center; margin-top: 26px; }
   .seg.stats-filter { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .stats-hist-title { margin-top: 26px; }
-  .lift-hist > summary { list-style: none; cursor: pointer; }
-  .lift-hist > summary::-webkit-details-marker { display: none; }
-  .lift-hist .hist-ex { grid-template-columns: 96px 1fr; }
-  .lift-hist-title { font-weight: 700; margin: -4px 0 8px; }
-  .lift-hist-note { font-size: 12px; color: var(--muted); font-style: italic; margin-top: 8px; }
-  .lift-hist-more { font-size: 11px; color: var(--muted); margin-top: 8px; }
-  .lift-hist-more span { color: var(--accent); }
-  .lift-hist[open] .lift-hist-more span { display: none; }
-  .lift-hist .hist-record span:last-child { font-variant-numeric: tabular-nums; }
   .lift-headline { font-size: 13px; color: var(--muted); margin: -4px 0 10px; }
   .lift-legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin: 0 0 14px; }
   .lift-legend span::before { content: ''; display: inline-block; width: 14px; height: 0; margin-right: 5px; vertical-align: middle; border-top: 2px solid #e8a020; }
@@ -671,8 +609,6 @@
   .calf-week .week-dot.missed { border-color: var(--accent2); color: var(--accent2); }
   .calf-week .week-dot.selected { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
 
-  .hist-calf-row { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-  .hist-calf-assist { font-weight: 700; color: var(--text); }
 
   .calf-card {
     display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 14px; margin-bottom: 8px; text-align: left;
@@ -733,6 +669,25 @@
   .calf-chip b { margin-right: 2px; color: var(--muted); }
   .calf-chip.active { border-color: var(--accent); color: var(--accent); }
   .calf-actions { display: flex; gap: 8px; }
+  .calf-actions .calf-remove[hidden] { display: none; }
+  /* Today's sets in the log sheet: tap one to change or remove it */
+  .sheet-sets { align-items: center; }
+  .sheet-sets .input-lbl { margin-right: 2px; }
+  .sheet-edit-note { font-size: 12px; color: var(--accent); }
+  /* ─── UNDO BAR ─── */
+  .undo-bar {
+    position: fixed; z-index: 260; left: 16px; right: 16px; max-width: 528px; margin: 0 auto;
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 12px;
+    background: var(--surface2); border: 1px solid var(--border); box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+    font-size: 13px; animation: slideIn 0.2s ease;
+  }
+  .undo-bar[hidden] { display: none; }
+  .undo-bar .grow { flex: 1; }
+  .undo-bar button {
+    min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--accent); background: none;
+    color: var(--accent); font-family: var(--font-body); font-size: 13px; font-weight: 700; cursor: pointer;
+  }
   .calf-remove {
     flex-shrink: 0; padding: 0 18px; border-radius: 12px; border: 1px solid var(--border); background: none;
     color: var(--accent2); font-family: var(--font-body); font-size: 14px; font-weight: 700; cursor: pointer;
@@ -939,6 +894,7 @@
       </div>
       <div class="set-dots" id="sheetDots"></div>
     </div>
+    <div class="calf-chips sheet-sets" id="sheetSets" hidden></div>
     <div class="sheet-target" id="sheetTarget"></div>
     <div class="variant-pills" id="sheetVariants"></div>
     <div class="variant-pills" id="sheetBands" hidden></div>
@@ -950,24 +906,14 @@
       <button class="stepper-btn" onclick="stepReps(1)" aria-label="One more rep">+</button>
     </div>
     <div class="quick-reps" id="sheetQuick"></div>
-    <button class="card-log-btn" id="sheetLogBtn" onclick="logExercise(sheetKey)">LOG SET</button>
-  </div>
-</div>
-
-<!-- VARIANT EDIT SHEET: change the version of an exercise already logged on a day -->
-<div id="variantSheetWrap">
-  <div class="sheet-scrim" onclick="closeVariantSheet()"></div>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="variantSheetTitle">
-    <div class="sheet-grab"></div>
-    <div>
-      <div class="sheet-title" id="variantSheetTitle"></div>
-      <div class="sheet-sub" id="variantSheetSub"></div>
+    <div class="calf-actions">
+      <button class="calf-remove" id="sheetRemoveBtn" onclick="removeLogSet()" hidden>Remove</button>
+      <button class="card-log-btn" id="sheetLogBtn" onclick="logExercise(sheetKey)">LOG SET</button>
     </div>
-    <div class="variant-pills" id="variantSheetPills" style="flex-wrap: wrap"></div>
   </div>
 </div>
 
-<!-- ─── STATS VIEW: Progress and History, filtered by program ─── -->
+<!-- ─── STATS VIEW: Progress, filtered by program ─── -->
 <div class="view" id="viewStats">
   <div class="container">
     <div class="seg stats-filter" id="statsFilter">
@@ -987,12 +933,7 @@
     <div id="progressBody"></div>
     </div>
     <div id="liftProgress" hidden></div>
-    <div class="section-title stats-hist-title">
-      <span>HISTORY</span>
-      <span class="export-btns" id="historyExport"></span>
-    </div>
-    <div class="variant-pills hist-filter" id="historyFilter"></div>
-    <div class="history-list" id="historyList"></div>
+    <div class="export-btns stats-export" id="statsExport"></div>
   </div>
 </div>
 
@@ -1006,6 +947,8 @@
 <!-- HOLD TIMER (full screen; during the hold the whole screen is the stop button) -->
 <div class="heavy-session" id="heavySession" role="dialog" aria-modal="true" aria-label="Heavy session" hidden></div>
 <div class="hold-timer" id="holdTimer" role="dialog" aria-modal="true" aria-label="Hold timer" onclick="tapHoldTimer()"></div>
+<!-- UNDO (after logging, changing or removing a daily set) -->
+<div class="undo-bar" id="undoBar" role="status" hidden></div>
 <!-- BOTTOM TAB BAR -->
 <div class="tab-bar">
   <button class="tab-btn active" id="tabToday" onclick="showView('Today', true)">
@@ -1366,11 +1309,9 @@ let chartRange = '1m';
 let progressEx = 'chinup';
 let progressChinup = 'Band-Assisted'; // which chin-up version Progress charts
 const CALF_PROGRESS_PILL = { key: 'calf', label: 'Calf', color: '#5b8def' };
-let historyFilter = 'workouts'; // 'all' | 'workouts' | 'calf' | 'lift', from the Stats filter
 const STATS_FILTER_KEY = 'pulls_stats_filter_v1';
 const STATS_FILTERS = ['daily', 'calf', 'lift'];
 let statsFilter = (() => { try { const f = localStorage.getItem(STATS_FILTER_KEY); return STATS_FILTERS.includes(f) ? f : 'daily'; } catch (e) { return 'daily'; } })();
-let statsHistAll = false; // History shows every program
 let dailyEx = progressEx;  // the Daily filter's exercise, kept while Calf is shown
 let calfLogs = [];
 let targets = []; // { id, exercise, sets, reps, effectiveDate, timestamp }, newest first
@@ -3228,7 +3169,6 @@ function renderAll(background) {
   // A background refresh keeps unsaved notes unless the day has rolled over
   if (!background || calfDaySetOn !== localDateKey(new Date())) renderCalfForm();
   renderCalfWeek();
-  renderHistory();
   if (document.getElementById('viewStats').classList.contains('active')) renderProgress();
 
   const overlay = document.getElementById('loadingOverlay');
@@ -3245,7 +3185,7 @@ function showView(name, fromTab) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('view' + name).classList.add('active');
   document.getElementById('tab' + name).classList.add('active');
-  if (name === 'Stats') { renderProgress(); renderHistory(); }
+  if (name === 'Stats') renderProgress();
 }
 
 // ─── TARGET ───────────────────────────────────────────────────────────────────
@@ -3705,6 +3645,7 @@ let sheetKey = null;
 let sheetJustLogged = false; // between logging a set and the sheet closing: no next-set preview
 
 function openLogSheet(key) {
+  sheetEdit = null;
   sheetKey = key;
   if (key === 'chinup') usePlannedChinup();
   state[key].reps = String(defaultReps(key));
@@ -3715,6 +3656,7 @@ function openLogSheet(key) {
 }
 
 function closeLogSheet() {
+  endLogEdit();
   const key = sheetKey;
   sheetKey = null;
   document.getElementById('logSheetWrap').classList.remove('sheet-open');
@@ -3726,6 +3668,7 @@ function closeLogSheet() {
 
 // The unassisted test: one max set of Full chin-ups, 0 allowed. Opens on the last test's reps.
 function openChinupTest() {
+  sheetEdit = null;
   sheetKey = 'chinup';
   state.chinup.variant = CHINUP_TEST_VARIANT;
   state.chinup.reps = String(chinupTests()[0]?.chinup.reps ?? 0);
@@ -3756,7 +3699,27 @@ function renderLogSheet() {
   if (last) parts.push(`last ${last[key].reps} reps, ${timeSinceLastSet(key)}`);
   document.getElementById('sheetSub').textContent = parts.join(' · ');
 
+  // Today's sets, oldest first: tap one to change or remove it
+  const todays = todayLogsFor(key);
+  const editIdx = sheetEdit ? todays.findIndex(l => logKey(l) === sheetEdit.id) : -1;
+  if (sheetEdit && editIdx < 0) endLogEdit(); // the set went (e.g. removed on another device)
+  const mixed = new Set(todays.map(l => variantLabel(key, l[key]))).size > 1;
+  const setsEl = document.getElementById('sheetSets');
+  setsEl.hidden = !todays.length;
+  setsEl.innerHTML = !todays.length ? '' : `<span class="input-lbl">Today</span>` + todays.map((l, i) => {
+    const d = l[key], txt = `${d.sets > 1 ? `${d.sets}×` : ''}${d.reps}${mixed ? ` · ${variantLabel(key, d)}` : ''}`;
+    return `<button class="calf-chip${i === editIdx ? ' active' : ''}" onclick="editLogSet('${esc(logKey(l))}')"
+      aria-label="Set ${i + 1}, ${h(txt)} reps at ${fmtTimeOfDay(l.timestamp)}. Change or remove"><b>S${i + 1}</b> ${h(txt)}</button>`;
+  }).join('') + (sheetEdit ? '' : `<span class="sheet-edit-note">${todays.length === 1 ? 'Tap to fix' : 'Tap a set to fix it'}</span>`);
+  if (sheetEdit) {
+    const was = todays[editIdx][key];
+    document.getElementById('sheetSub').textContent = `Changing set ${editIdx + 1} · logged ${fmtTimeOfDay(todays[editIdx].timestamp)} · was ${was.reps} reps`;
+  }
+  document.getElementById('sheetRemoveBtn').hidden = !sheetEdit;
+  if (!sheetJustLogged) document.getElementById('sheetLogBtn').textContent = sheetEdit ? `UPDATE SET ${editIdx + 1}` : 'LOG SET';
+
   const targetEl = document.getElementById('sheetTarget');
+  targetEl.hidden = !!sheetEdit;
   const today = localDateKey(new Date());
   if (ex.fixed) {
     targetEl.classList.remove('bump');
@@ -3819,6 +3782,7 @@ function renderLogSheet() {
       <button onclick="stepRingHeight(1)" aria-label="Raise the rings"${s.height >= RING_MAX_CM ? ' disabled' : ''}>+</button>`;
   }
   renderVolumeBar(document.getElementById('sheetVol'), key, entryTrack(key, s), sheetJustLogged ? 0 : reps * (num(s.sets) || 1));
+  if (sheetEdit) document.getElementById('sheetVol').hidden = true;
   document.getElementById('sheetReps').textContent = reps;
 
   const start = Math.max(minReps(key), reps - 2);
@@ -3896,7 +3860,6 @@ function setBand(band) {
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && sheetKey) closeLogSheet();
-  if (e.key === 'Escape' && variantEdit) closeVariantSheet();
   if (holdTimer) {
     if (e.key === 'Escape') closeHoldTimer();
     else if ((e.key === ' ' || e.key === 'Enter') && holdTimer.phase === 'hold') { e.preventDefault(); stopHoldTimer(); }
@@ -3915,6 +3878,7 @@ async function logExercise(key) {
   const s = state[key];
   const reps = num(s.reps);
   if (reps == null || reps < minReps(key)) return;
+  if (sheetEdit) return updateLogSet();
 
   abortLoad();
   const btn = document.getElementById('sheetLogBtn');
@@ -3941,7 +3905,6 @@ async function logExercise(key) {
   pushPending();
 
   renderCards();
-  renderHistory();
 
   // Keep reps and variant so the next set is one tap
   const isPR = win.rep || win.vol;
@@ -3955,183 +3918,124 @@ async function logExercise(key) {
     btn.textContent = 'LOG SET';
     btn.style.background = '';
     if (isPR) celebrateCard(key, win);
+    const ex = EXERCISES.find(e => e.key === key);
+    showUndo(`Logged ${ex.label} · ${reps} rep${reps !== 1 ? 's' : ''}`, () => dropLog(logKey(log)));
   }, isPR ? 1100 : 700);
 }
 
-// ─── CHANGE VERSION ───────────────────────────────────────────────────────────
-// Re-labels every set of one exercise on one day, for when the wrong version was logged
-let variantEdit = null; // { date, key }
+// ─── FIX A SET ────────────────────────────────────────────────────────────────
+// The log sheet lists today's sets for its exercise; tapping one loads it into the sheet to change
+// (reps, version, band, ring height) or remove. Only today's sets: earlier days can't be changed.
+let sheetEdit = null; // { id, snap } while a logged set is open; snap is the sheet's state to go back to
 
-function variantEditLogs(date, key) {
-  return logs.filter(l => l.date === date && (l[key].sets != null || l[key].variant));
+function todayLogsFor(key) {
+  const today = localDateKey(new Date());
+  return logs.filter(l => l.date === today && l[key].sets != null && l[key].reps != null)
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 }
 
-function openVariantSheet(date, key) {
-  const ex = EXERCISES.find(e => e.key === key);
-  const recs = variantEditLogs(date, key);
-  if (!ex || !recs.length) return;
-  variantEdit = { date, key };
-  const sets = recs.reduce((n, l) => n + (l[key].sets || 0), 0);
-  const current = recs.find(l => l[key].variant)?.[key].variant || '';
-  const mixed = new Set(recs.map(l => l[key].variant)).size > 1;
-  document.getElementById('variantSheetTitle').textContent = ex.label;
-  document.getElementById('variantSheetSub').textContent =
-    `${fmtDow(date)} ${fmtDate(date)} · change the version for ${sets === 1 ? 'this set' : `all ${sets} sets`}`;
-  document.getElementById('variantSheetPills').innerHTML = ex.variants.map(v =>
-    `<button class="pill${!mixed && current === v ? ' active' : ''}" onclick="applyVariantEdit('${esc(v)}')">${h(v)}</button>`
-  ).join('');
-  document.getElementById('variantSheetWrap').classList.add('sheet-open');
+function fmtTimeOfDay(ts) {
+  return new Date(ts).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-function closeVariantSheet() {
-  variantEdit = null;
-  document.getElementById('variantSheetWrap').classList.remove('sheet-open');
+function editLogSet(id) {
+  const key = sheetKey;
+  if (sheetEdit?.id === id) { endLogEdit(); renderLogSheet(); return; }
+  const log = logs.find(l => logKey(l) === id);
+  if (!log) return;
+  sheetEdit = { id, snap: sheetEdit ? sheetEdit.snap : { ...state[key] } };
+  const d = log[key];
+  state[key].variant = d.variant;
+  state[key].reps = String(d.reps);
+  if (key === 'chinup' && log.chinup.band) state.chinup.band = log.chinup.band;
+  if (key === 'pushup' && log.pushup.height != null) state.pushup.height = log.pushup.height;
+  renderLogSheet();
 }
 
-function applyVariantEdit(variant) {
-  if (!variantEdit) return;
-  const { date, key } = variantEdit;
-  closeVariantSheet();
-  const recs = variantEditLogs(date, key).filter(l => l[key].variant !== variant);
-  if (!recs.length) return;
-  abortLoad();
-  recs.forEach(l => {
-    l[key].variant = variant;
-    // Sets moved onto rings take the height planned that day; sets moved off drop theirs
-    if (key === 'pushup') l.pushup.height = isRings(key, l.pushup) ? (l.pushup.height ?? currentRingHeight(date)) : null;
-    markPending(l);
+// Back to logging new sets, with the version and reps the sheet had before
+function endLogEdit() {
+  if (!sheetEdit) return;
+  if (sheetKey) Object.assign(state[sheetKey], sheetEdit.snap);
+  sheetEdit = null;
+}
+
+function updateLogSet() {
+  const key = sheetKey, s = state[key];
+  const log = logs.find(l => logKey(l) === sheetEdit.id);
+  if (!log) { endLogEdit(); renderLogSheet(); return; }
+  const before = structuredClone(log);
+  const no = todayLogsFor(key).indexOf(log) + 1;
+  log[key] = { ...log[key], variant: s.variant, reps: num(s.reps) };
+  if (key === 'chinup') log.chinup.band = s.variant === 'Band-Assisted' ? s.band : '';
+  if (key === 'pushup') log.pushup.height = isRings(key, s) ? s.height : null;
+  endLogEdit();
+  const changed = JSON.stringify(before[key]) !== JSON.stringify(log[key]) || before.chinup.band !== log.chinup.band
+    || before.pushup.height !== log.pushup.height;
+  if (!changed) { renderLogSheet(); return; }
+  saveLogChange(log);
+  showUndo(`Set ${no} changed: ${before[key].reps} → ${log[key].reps} reps`, () => {
+    const l = logs.find(x => logKey(x) === logKey(log));
+    if (!l) return;
+    EXERCISES.forEach(ex => { l[ex.key] = before[ex.key]; });
+    saveLogChange(l);
   });
-  // Fixing the latest day also fixes what the next set pre-fills with
-  if (logs.find(l => l[key].variant)?.date === date) state[key].variant = variant;
+}
+
+function removeLogSet() {
+  const log = sheetEdit && logs.find(l => logKey(l) === sheetEdit.id);
+  if (!log) return;
+  const no = todayLogsFor(sheetKey).indexOf(log) + 1, reps = log[sheetKey].reps;
+  endLogEdit();
+  dropLog(logKey(log));
+  // Undo puts it back as a new record, so it can't race the queued delete
+  showUndo(`Set ${no} removed (${reps} reps)`, () => {
+    const copy = { ...structuredClone(log), id: newId() };
+    delete copy.pending;
+    logs.push(copy);
+    logs.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    saveLogChange(copy);
+  });
+}
+
+function saveLogChange(log) {
+  abortLoad();
+  markPending(log);
   saveTableCache('logs');
   pushPending();
+  afterLogChange();
+}
+
+function dropLog(key) {
+  const log = logs.find(l => logKey(l) === key);
+  if (!log) return;
+  abortLoad();
+  queueDelete('logs', log.id);
+  logs = logs.filter(l => l !== log);
+  saveTableCache('logs');
+  pushPending();
+  afterLogChange();
+}
+
+function afterLogChange() {
   renderCards();
-  renderHistory();
   if (document.getElementById('viewStats').classList.contains('active')) renderProgress();
 }
 
-// ─── DELETE ───────────────────────────────────────────────────────────────────
-async function deleteEntry(key) {
-  const log = logs.find(l => logKey(l) === key);
-  if (!log || !confirm('Delete this entry?')) return;
-  abortLoad();
-  queueDelete('logs', log.id);
-  logs = logs.filter(l => logKey(l) !== key);
-  saveTableCache('logs');
-  pushPending();
-  renderHistory();
-  renderCards();
+// ─── UNDO BAR ─────────────────────────────────────────────────────────────────
+let undoTimer = null;
+
+function showUndo(msg, undo) {
+  const el = document.getElementById('undoBar');
+  el.innerHTML = `<span class="grow">${h(msg)}</span><button>Undo</button>`;
+  el.querySelector('button').onclick = () => { hideUndo(); undo(); };
+  el.hidden = false;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(hideUndo, 5000);
 }
 
-// ─── HISTORY RENDER ───────────────────────────────────────────────────────────
-// History follows the Stats filter, with All for every program in one list
-const HISTORY_FOR = { daily: ['workouts', 'Daily'], calf: ['calf', 'Calf'], lift: ['lift', 'Lift'] };
-
-function setHistoryAll(on) {
-  statsHistAll = on;
-  renderHistory();
-}
-
-// Workouts and calf sessions in one list, newest day first (in that order within a day)
-function renderHistory() {
-  const [mine, mineLabel] = HISTORY_FOR[statsFilter];
-  historyFilter = statsHistAll ? 'all' : mine;
-  document.getElementById('historyFilter').innerHTML = [[false, mineLabel], [true, 'All']].map(([all, label]) =>
-    `<button class="pill${all === statsHistAll ? ' active' : ''}" onclick="setHistoryAll(${all})">${label}</button>`).join('');
-  document.getElementById('historyExport').innerHTML = {
-    all: `<button class="export-btn" onclick="exportCSV()">Workouts CSV</button><button class="export-btn" onclick="exportCalfCSV()">Calf CSV</button><button class="export-btn" onclick="exportLiftCSV()">Lift CSV</button>`,
-    workouts: `<button class="export-btn" onclick="exportCSV()">Export CSV</button>`,
-    calf: `<button class="export-btn" onclick="exportCalfCSV()">Export CSV</button>`,
-    lift: `<button class="export-btn" onclick="exportLiftCSV()">Lift CSV</button>`,
-  }[historyFilter];
-
-  const items = [
-    ...(['all', 'workouts'].includes(historyFilter) ? workoutHistoryItems().map(x => ({ ...x, order: 0 })) : []),
-    ...(['all', 'calf'].includes(historyFilter) ? calfHistoryItems().map(x => ({ ...x, order: 1 })) : []),
-    ...(['all', 'lift'].includes(historyFilter) ? liftHistoryItems().map(x => ({ ...x, order: 2 })) : []),
-  ];
-  items.sort((a, b) => b.date.localeCompare(a.date) || a.order - b.order);
-
-  const empty = { all: 'NO LOGS YET', workouts: 'NO WORKOUTS YET', calf: 'NO CALF LOGS YET', lift: 'NO LIFT SESSIONS YET' }[historyFilter];
-  document.getElementById('historyList').innerHTML = items.length
-    ? items.map(x => x.html).join('')
-    : `<div class="empty"><strong>${empty}</strong>Log your first set on the Today tab.</div>`;
-}
-
-function histHead(date, kind) {
-  return `<div class="hist-head">
-      <span class="hist-date">${fmtDate(date)}</span>
-      <span class="hist-dow"><span class="hist-kind${kind === 'Calf' ? ' calf' : kind === 'Lift' ? ' lift' : ''}">${kind}</span>${fmtDow(date)}</span>
-    </div>`;
-}
-
-function workoutHistoryItems() {
-  // Group records by date
-  const dateOrder = [];
-  const byDate = {};
-  logs.slice(0, 120).forEach(log => {
-    if (!byDate[log.date]) {
-      byDate[log.date] = { exercises: {}, records: [] };
-      dateOrder.push(log.date);
-    }
-    byDate[log.date].records.push(log);
-
-    EXERCISES.forEach(ex => {
-      const d = log[ex.key];
-      if (d.sets == null && !d.variant) return;
-      if (!byDate[log.date].exercises[ex.key]) {
-        byDate[log.date].exercises[ex.key] = { totalSets: 0, totalReps: 0, variant: '' };
-      }
-      const g = byDate[log.date].exercises[ex.key];
-      if (d.sets != null) g.totalSets += d.sets;
-      if (d.sets != null && d.reps != null) g.totalReps += d.sets * d.reps;
-      // A day can mix versions (e.g. a chin-up test then assisted sets); list them oldest first
-      if (d.variant) g.variant = [...new Set([variantLabel(ex.key, d), ...g.variant.split(' + ').filter(Boolean)])].join(' + ');
-    });
-  });
-
-  return dateOrder.map(date => {
-    const entry = byDate[date];
-
-    const exRows = EXERCISES.map(ex => {
-      const g = entry.exercises[ex.key];
-      if (!g) return '';
-      const vol = g.totalReps > 0
-        ? `${g.totalSets} set${g.totalSets !== 1 ? 's' : ''} · ${g.totalReps} reps`
-        : `${g.totalSets} set${g.totalSets !== 1 ? 's' : ''}`;
-      return `<div class="hist-ex">
-        <span class="hist-ex-name">${ex.label}</span>
-        <span class="hist-ex-vol">${vol}</span>
-        <button class="hist-ex-var" onclick="openVariantSheet('${date}','${ex.key}')" title="Change version">${h(g.variant || 'Set version')}</button>
-      </div>`;
-    }).filter(Boolean).join('');
-
-    const recordRows = entry.records.map(log => {
-      const key = logKey(log);
-      const parts = EXERCISES
-        .filter(ex => log[ex.key].sets != null)
-        .map(ex => {
-          const d = log[ex.key];
-          const tag = ex.key === 'chinup' && d.variant === CHINUP_TEST_VARIANT ? ' test'
-            : ex.key === 'chinup' && d.variant === 'Band-Assisted' && d.band ? ` ${d.band}`
-            : isRings(ex.key, d) && d.height ? ` rings ${fmtCm(d.height)}` : '';
-          return `${ex.label}${tag} ${d.sets}×${d.reps}`;
-        });
-      const desc = parts.join(' · ') || '—';
-      return `<div class="hist-record">
-        <span>${h(desc)}</span>
-        <button class="hist-del" onclick="deleteEntry('${key}')" title="Delete">×</button>
-      </div>`;
-    }).join('');
-
-    return { date, html: `<div class="hist-item">
-      ${histHead(date, 'Workout')}
-      <div class="hist-exercises">
-        ${exRows || '<span style="color:var(--muted);font-size:12px">Nothing logged</span>'}
-      </div>
-      <div class="hist-records">${recordRows}</div>
-    </div>` };
-  });
+function hideUndo() {
+  clearTimeout(undoTimer);
+  document.getElementById('undoBar').hidden = true;
 }
 
 // ─── PROGRESS RENDER ──────────────────────────────────────────────────────────
@@ -4215,13 +4119,17 @@ function setStatsFilter(f) {
   statsFilter = f;
   try { localStorage.setItem(STATS_FILTER_KEY, f); } catch (e) {}
   renderProgress();
-  renderHistory();
 }
 
 // Progress for the Stats filter: Daily (rank, exercise charts), Calf (block timeline) or Lift
 function renderProgress() {
   document.querySelectorAll('#statsFilter button').forEach(b => b.classList.toggle('active', b.dataset.f === statsFilter));
   const lift = statsFilter === 'lift', calf = statsFilter === 'calf';
+  document.getElementById('statsExport').innerHTML = {
+    daily: `<button class="export-btn" onclick="exportCSV()">Daily CSV</button>`,
+    calf: `<button class="export-btn" onclick="exportCalfCSV()">Calf CSV</button>`,
+    lift: `<button class="export-btn" onclick="exportLiftCSV()">Lift CSV</button>`,
+  }[statsFilter];
   document.getElementById('statsProgress').hidden = lift;
   document.getElementById('liftProgress').hidden = !lift;
   if (lift) {
@@ -4721,29 +4629,6 @@ function renderLiftProgress() {
       },
     },
     plugins: [variantBandsPlugin],
-  });
-}
-
-// One card per session, newest first: working sets per lift, warm-ups folded away; tap for every set
-function liftHistoryItems() {
-  const kindTxt = { warmup: 'Warm-up', work: 'Work', amrap: 'Last set' };
-  return heavyHistory(heavySessions, heavySets).slice(0, 150).map(({ session, sets }) => {
-    const hevy = session.source === 'hevy';
-    const title = hevy ? (session.note || 'Hevy')
-      : { squat: 'Squat day', deadlift: 'Deadlift day' }[session.day] || (session.day ? `Day ${session.day}` : 'Session');
-    const note = hevy ? '' : session.note;
-    const exs = [...new Set(sets.filter(s => s.kind !== 'warmup').map(s => s.exercise))];
-    const warm = sets.filter(s => s.kind === 'warmup').length;
-    const lines = exs.map(ex => `<div class="hist-ex"><span class="hist-ex-name">${h(heavyLabel(ex))}</span>
-      <span class="hist-ex-vol">${h(hsSetsText(workSets(sets, ex)))}</span></div>`).join('');
-    const all = sets.map(s => `<div class="hist-record"><span>${h(heavyLabel(s.exercise))} · ${kindTxt[s.kind] || s.kind}</span><span>${h(hsSetsText([s]))}</span></div>`).join('');
-    return { date: session.date, html: `<details class="hist-item lift-hist"><summary>
-      ${histHead(session.date, 'Lift')}
-      <div class="lift-hist-title">${h(title)}${!session.finishedAt && session.source === 'app' ? ' · in progress' : ''}</div>
-      <div class="hist-exercises">${lines || '<span style="color:var(--muted);font-size:12px">Only warm-ups</span>'}</div>
-      ${note ? `<div class="lift-hist-note">${h(note)}</div>` : ''}
-      <div class="lift-hist-more">${warm ? `${warm} warm-up set${warm === 1 ? '' : 's'} · ` : ''}<span>Show all sets</span></div>
-    </summary><div class="hist-records">${all}</div></details>` };
   });
 }
 
@@ -5457,18 +5342,6 @@ function saveCalfEntry() {
 
   renderCalfWeek();
   renderCalfChart();
-  renderHistory();
-}
-async function deleteCalfEntry(id) {
-  if (!confirm('Delete this entry?')) return;
-  abortLoad();
-  queueDelete('calf', id);
-  calfLogs = calfLogs.filter(l => l.id !== id);
-  saveTableCache('calf');
-  pushPending();
-  renderCalfWeek();
-  renderCalfChart();
-  renderHistory();
 }
 
 function renderCalfWeek() {
@@ -5726,88 +5599,6 @@ function renderCalfChart() {
   if (progressEx === CALF_PROGRESS_PILL.key && body) body.innerHTML = calfProgressHtml();
 }
 
-const fmtHold = s => (s.pull || s.grip) ? `${s.seconds}s (${s.pull || s.grip})` : `${s.seconds}s`;
-
-// Most common left heel-raise pull level, for the history summary
-function calfPullSummary(l) {
-  const counts = {};
-  (l.heelRaiseLeft || []).forEach(s => { if (s.pull) counts[s.pull] = (counts[s.pull] || 0) + 1; });
-  return Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || '';
-}
-
-function renderCalfSetDetail(l) {
-  const lines = [];
-  const hrL = l.heelRaiseLeft || [], hrR = l.heelRaiseRight || [];
-  if (hrL.length || hrR.length) {
-    const lStr = hrL.map(s => (s.pull || s.assist) ? `${s.reps} (${s.pull || s.assist})` : `${s.reps}`).join(', ');
-    const rStr = hrR.map(s => s.reps).join(', ');
-    lines.push(`Heel raise${lStr ? ` — L: ${lStr}` : ''}${rStr ? `${lStr ? ' · ' : ' — '}R: ${rStr}` : ''}`);
-  }
-  const btL = l.bigToeLeft || [], btR = l.bigToeRight || [];
-  if (btL.length || btR.length) {
-    const lStr = btL.map(s => `${s.seconds}s`).join(', ');
-    const rStr = btR.map(s => `${s.seconds}s`).join(', ');
-    lines.push(`Big-toe press${lStr ? ` — L: ${lStr}` : ''}${rStr ? `${lStr ? ' · ' : ' — '}R: ${rStr}` : ''}`);
-  }
-  const seated = l.seatedCalfRaise || [];
-  if (seated.length) {
-    lines.push(`Seated calf raise — ${seated.map(s => `${s.reps}×${s.weight}kg`).join(', ')}`);
-  }
-  const ihL = l.isoHoldLeft || [], ihR = l.isoHoldRight || [];
-  if (ihL.length || ihR.length) {
-    const fmt = arr => arr.map(fmtHold).join(', ');
-    const lStr = fmt(ihL), rStr = fmt(ihR);
-    lines.push(`Iso hold${lStr ? ` — L: ${lStr}` : ''}${rStr ? `${lStr ? ' · ' : ' — '}R: ${rStr}` : ''}`);
-  }
-  const pg = l.pogo || [];
-  if (pg.length) lines.push(`Banded pogos — ${pg.map(s => s.reps).join(', ')}`);
-  const ss = l.seatedSingleLeft || [];
-  if (ss.length) lines.push(`Seated single-leg calf raise — L: ${ss.map(s => `${s.reps}×${s.weight}kg`).join(', ')}`);
-  const ws = l.weightShift || [];
-  if (ws.length) lines.push(`Weight-shift calf raise — ${ws.map(s => s.reps).join(', ')}`);
-  const wh = l.weightShiftHold || [];
-  if (wh.length) lines.push(`Weight-shift holds — ${wh.map(s => s.seconds + 's').join(', ')}`);
-  const er = l.elevatedRaiseLeft || [];
-  if (er.length) lines.push(`Front-leg elevated calf raise — L: ${er.map(s => s.reps).join(', ')}`);
-  const stL = l.sitToStandLeft || [], stR = l.sitToStandRight || [];
-  if (stL.length || stR.length) {
-    const fmt = arr => arr.map(s => s.height != null ? `${s.reps}@${s.height}cm` : `${s.reps}`).join(', ');
-    const lStr = fmt(stL), rStr = fmt(stR);
-    lines.push(`Sit to stand${lStr ? ` — L: ${lStr}` : ''}${rStr ? `${lStr ? ' · ' : ' — '}R: ${rStr}` : ''}`);
-  }
-  const tp = l.toePushupLeft || [];
-  if (tp.length) lines.push(`Big toe push-ups — L: ${tp.map(s => s.reps).join(', ')}`);
-  const bkL = l.bentKneeLeft || [], bkR = l.bentKneeRight || [];
-  if (bkL.length || bkR.length) {
-    const fmt = arr => arr.map(s => `${s.reps}×${s.weight}kg`).join(', ');
-    const lStr = fmt(bkL), rStr = fmt(bkR);
-    lines.push(`Bent-knee heel raise${lStr ? ` — L: ${lStr}` : ''}${rStr ? `${lStr ? ' · ' : ' — '}R: ${rStr}` : ''}`);
-  }
-  return lines.map(line => `<span>${h(line)}</span>`).join('');
-}
-
-function calfHistoryItems() {
-  return calfLogs.slice(0, 120).map(l => {
-    const setDetail = renderCalfSetDetail(l);
-    const level = l.assist || calfPullSummary(l);
-    return { date: l.date, html: `
-    <div class="hist-item">
-      ${histHead(l.date, 'Calf')}
-      <div class="hist-calf-row">
-        <span>${h(l.dayType)}${level ? ` · <span class="hist-calf-assist">${h(level)}</span>` : ''}</span>
-        ${l.priorActivity ? `<span>Prior: ${h(l.priorActivity)}</span>` : ''}
-        ${l.soreness ? `<span>Soreness: ${h(l.soreness)}</span>` : ''}
-      </div>
-      ${setDetail ? `<div class="hist-calf-row">${setDetail}</div>` : ''}
-      <div class="hist-records">
-        <div class="hist-record">
-          <span></span>
-          <button class="hist-del" onclick="deleteCalfEntry('${esc(l.id)}')" title="Delete">×</button>
-        </div>
-      </div>
-    </div>` };
-  });
-}
 
 // ─── DAY TAGS ─────────────────────────────────────────────────────────────────
 // Day tags (office, gym, ...) were removed from the app on 2026-12-03. Their checkins rows (habit 'day:<Tag>')
