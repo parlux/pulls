@@ -75,11 +75,14 @@ async function openApp({ html, tables = {}, signedIn = true, viewport = { width:
   };
 }
 
-// Makes today a calf off day and a lifting day, so heavy's full card shows (tests that are about heavy)
+// Makes today a calf off day and a lifting day, so heavy's row is due (tests that are about heavy)
 async function heavyFirst(page) {
   await page.evaluate(() => { calfPlan = () => []; HEAVY_PROGRAM.liftDays = [0, 1, 2, 3, 4, 5, 6]; renderToday(); });
-  await page.waitForSelector('.heavy-card');
+  await page.waitForSelector('.today-row[data-program=heavy]');
 }
+
+// The next heavy session's lifts as text, e.g. "Bench 36 kg · Box squat 51 kg · Ring rows" (Today no longer shows them)
+const heavyPlan = page => page.evaluate(() => heavyCardInfo().next.lifts.map(t => t.label + (t.weightKg != null ? ` ${t.weightKg} kg` : '')).join(' · '));
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -91,4 +94,4 @@ function done() {
   process.exit(failures ? 1 : 0);
 }
 
-module.exports = { openApp, check, done, heavyFirst, ROOT };
+module.exports = { openApp, check, done, heavyFirst, heavyPlan, ROOT };

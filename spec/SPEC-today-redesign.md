@@ -1,6 +1,35 @@
-# Spec: today-redesign — V2
+# Spec: today-redesign — V3
 
-Status: V2 approved 2026-12-03 · Map: [capability-map.md](capability-map.md) · Mock-ups: V1 https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (Option C), V2 https://claude.ai/artifact/13h3MLmaQ8zgWWBLqQLMQa (Option A)
+Status: V3 approved 2026-12-04 · Map: [capability-map.md](capability-map.md) · Mock-ups: V1 https://claude.ai/artifact/MrjtBqgM22xRc5N59uHc8V (Option C), V2 https://claude.ai/artifact/13h3MLmaQ8zgWWBLqQLMQa (Option A), V3 https://claude.ai/artifact/XkbANLpW1H1DmnwRTdVL7M (Option B, stacked rings)
+
+## V3: stacked rings (2026-12-04)
+
+V2's tiles said what to do next, which isn't wanted: training is ad hoc. V3 keeps only simplicity and rings.
+
+```
+FRIDAY 4 DEC
+┌──────────────────────────────────────┐
+│ (2/6)  CALF                          │
+│        2 of 6 exercises              │
+├──────────────────────────────────────┤
+│ (4/10) EASY                          │
+│        4 of 10 sets                  │
+├──────────────────────────────────────┤
+│ (0/8)  HEAVY                         │
+│        0 of 8 sets                   │
+└──────────────────────────────────────┘
+```
+
+- **Rows, fixed order:** calf, easy strength, heavy. Each is one full-width row: a ring in the program's colour (calf amber, easy blue, heavy red), the name, and a plain count. No next exercise, targets, lift weights or START buttons.
+- **Ring:** progress over a faint track in the same colour; green with ✓ when closed ("All done", heavy "Done today"). A heavy session in progress reads "x of y sets · in progress".
+- **Nothing due:** the row is dashed with a dashed ring holding a word: calf "OFF" ("Off day"), heavy the next lifting day, e.g. "MON" ("Next lift day: Mon"). Heavy can still be opened, so a session can move days.
+- **Tapping a row** opens it as before: calf and easy their program pages, heavy the session screen (which shows the lifts and weights).
+- The date sits above the rows; "ALL DONE TODAY ✓" shows when everything due is closed.
+- The heavy preview card (lifts, weights, why) is gone from Today.
+
+---
+
+# V2 (superseded layout)
 
 ## V2: equal tiles (2026-12-03)
 

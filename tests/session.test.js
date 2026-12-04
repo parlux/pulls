@@ -1,5 +1,5 @@
 // Phase 3: the heavy session screen. Made-up numbers.
-const { openApp, check, done, heavyFirst } = require('./harness');
+const { openApp, check, done, heavyFirst, heavyPlan } = require('./harness');
 const sess = (id, date) => ({ id, date, started_at: date + 'T07:00:00+11:00', finished_at: date + 'T07:40:00+11:00', day: null, program: 'hevy', note: '', source: 'hevy', timestamp: date + 'T07:00:00+11:00' });
 let p = 0;
 const set = (sid, date, exercise, kind, w, r) => ({ id: `00000000-0000-4000-8000-${String(++p).padStart(12, '0')}`, session_id: sid, date, exercise, lift: '', position: p, kind,
@@ -28,7 +28,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await heavyFirst(page);
 
   // ── Start ──
-  await page.click('.heavy-start');
+  await page.click('.today-row[data-program=heavy]');
   check('session screen opens full screen', await page.isVisible('#heavySession'));
   let t = await text(page, '#heavySession');
   check('titled squat day, seated press first', /SQUAT DAY/.test(t) && /Seated press/.test(t), t);
@@ -74,9 +74,9 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const before = await text(page, '.hs-set.now');
   await page.reload();
   await heavyFirst(page);
-  check('card offers Resume', /RESUME/i.test(await text(page, '.heavy-start')));
-  check('card keeps the same plan mid-session', /Seated press 26 kg/.test(await text(page, '.heavy-card')), await text(page, '.heavy-card'));
-  await page.click('.heavy-start');
+  check('heavy row shows the session in progress', /in progress/i.test(await text(page, '.today-row[data-program=heavy]')), await text(page, '.today-row[data-program=heavy]'));
+  check('the plan stays the same mid-session', /Seated press 26 kg/.test(await heavyPlan(page)), await heavyPlan(page));
+  await page.click('.today-row[data-program=heavy]');
   check('resumes on the same set', (await text(page, '.hs-set.now')) === before && /Box squat/.test(await text(page, '.hs-pill.active')), `${before} vs ${await text(page, '.hs-set.now')}`);
   check('rest timer survives a reload', /Rest/.test(await text(page, '#hsRest')));
 
@@ -114,7 +114,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const lastTs = Math.max(...(await page.evaluate(id => heavySets.filter(x => x.sessionId === id).map(x => Date.parse(x.timestamp)), fin.id)));
   check('finish stamps the time of the last set', fin.finishedAt && Date.parse(fin.finishedAt) === lastTs, fin.finishedAt);
   check('note saved', fin.note === 'felt good', fin.note);
-  check('screen closes and Today shows heavy done', !(await page.isVisible('#heavySession')) && /Done today/i.test(await text(page, '.today-tile[data-program=heavy]')));
+  check('screen closes and Today shows heavy done', !(await page.isVisible('#heavySession')) && /Done today/i.test(await text(page, '.today-row[data-program=heavy]')));
 
   check('no page errors', errs.length === 0, errs.join('; '));
   await app.close();
@@ -124,7 +124,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const p2 = app2.page;
   p2.on('pageerror', e => errs.push(e.message));
   await heavyFirst(p2);
-  await p2.click('.heavy-start');
+  await p2.click('.today-row[data-program=heavy]');
   // Lift history: tap the lift header
   await p2.click('.hs-lift-name');
   t = await text(p2, '.hs-sheet');
@@ -189,14 +189,14 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
     && (t.match(/New best/g) || []).length === 2, t);
   await shot(p2, '13-summary-prs');
   await p2.click('.hs-panel .card-log-btn'); // FINISH SESSION
-  t = await text(p2, '.today-tile[data-program=heavy]');
-  check('Today: heavy moves to Done, with the next session (bench 46, box squat 53; S D S → S)', /Done today/i.test(t) && /Heavy · Squat day/i.test(t)
-    && /Bench 46/.test(t + await p2.evaluate(() => heavyCardInfo().next.lifts.map(x => x.label + ' ' + x.weightKg).join())) && await p2.evaluate(() => heavyCardInfo().next.lifts[1].weightKg === 53), t);
-  check('heavy tile shows as done', await p2.$eval('.today-tile[data-program=heavy]', el => el.classList.contains('done')));
+  t = await text(p2, '.today-row[data-program=heavy]');
+  check('Today: heavy done, with the next session (bench 46, box squat 53; S D S → S)', /Done today/i.test(t)
+    && await p2.evaluate(() => heavyCardInfo().day === 'Squat day') && /Bench 46 kg · Box squat 53 kg/.test(await heavyPlan(p2)), t + ' / ' + await heavyPlan(p2));
+  check('heavy row shows as done', await p2.$eval('.today-row[data-program=heavy]', el => el.classList.contains('done')));
 
   // A failed AMRAP shows the reset
   await p2.evaluate(() => { const r = heavySessions.find(x => x.source === 'app'); saveHeavySession({ ...r, finishedAt: '' }); renderToday(); });
-  await p2.click('.heavy-start');
+  await p2.click('.today-row[data-program=heavy]');
   await p2.click('.hs-pill:nth-child(2)');
   await p2.click('.hs-set.amrap.ok').catch(() => {});
   await p2.evaluate(() => { const s = heavySets.find(x => x.exercise === 'box-squat' && x.kind === 'amrap' && x.sessionId === activeHeavySession().id); saveHeavySets([{ ...s, reps: 3 }]); renderHeavySession(); });
@@ -216,7 +216,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('open session with no set for 1 h finishes at its last set', Date.parse(fin2.finishedAt) === lastOld, `${fin2.finishedAt} vs ${new Date(lastOld).toISOString()}`);
   check('session screen closes when it auto-finishes', !(await p2.isVisible('#heavySession')));
   // ── Ring rows: height asked the first time, carried into next time ──
-  await p2.click('.today-tile[data-program=heavy], [data-program=heavy] .heavy-start');
+  await p2.click('.today-row[data-program=heavy]');
   await p2.click('.hs-pill:nth-child(3)');
   t = await text(p2, '.hs-panel');
   check('ring rows ask for a height, starting at 65 cm', /Set your ring height/i.test(t) && /65\s*cm/.test(t), t);
@@ -237,7 +237,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const p3 = app3.page;
   p3.on('pageerror', e => errs.push(e.message));
   await heavyFirst(p3);
-  await p3.click('.heavy-start');
+  await p3.click('.today-row[data-program=heavy]');
   await p3.click('.hs-more');
   await shot(p3, '8-lift-menu');
   await p3.click('.hs-menu button:has-text("Swap to standing press")');
@@ -290,8 +290,8 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await p3.click('.hs-sheet .card-log-btn');
   check('discard: session and sets gone, screen closed', await p3.evaluate(() => !heavySessions.some(r => r.source === 'app') && heavySets.length === 15) && !(await p3.isVisible('#heavySession')));
   check('discard pushed for the session', app3.state.requests.some(r => r.method === 'DELETE' && r.table === 'heavy_sessions'));
-  t = await text(p3, '.heavy-card');
-  check('card back to the same plan: seated press 26, box squat 51', /Seated press 26 kg/.test(t) && /Box squat 51 kg/.test(t) && /START/i.test(t), t);
+  t = await heavyPlan(p3);
+  check('back to the same plan: seated press 26, box squat 51, not started', /Seated press 26 kg/.test(t) && /Box squat 51 kg/.test(t) && /0 of \d+ sets/.test(await text(p3, '.today-row[data-program=heavy]')), t);
   check('no page errors (changes)', errs.length === 0, errs.join('; '));
   await app3.close();
   done();

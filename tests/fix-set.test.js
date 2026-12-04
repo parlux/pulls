@@ -13,7 +13,7 @@ const logSet = async page => {
   const app = await openApp();
   const { page } = app;
   await page.waitForSelector('#loadingOverlay', { state: 'detached' }).catch(() => {});
-  await page.click('.today-tile[data-program=easy]');
+  await page.click('.today-row[data-program=easy]');
 
   // Two sets logged; the second with one rep too many
   await page.click('.ex-row[data-key=deadbug]');

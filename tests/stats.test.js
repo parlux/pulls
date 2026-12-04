@@ -59,7 +59,7 @@ const chart = page => page.evaluate(() => liftChart && { e: liftChart.data.datas
   check('tab bar has two tabs: Today · Stats', (await page.$$eval('.tab-btn', b => b.map(x => x.innerText.trim().toLowerCase()).join(' · '))) === 'today · stats');
 
   // ── Log an easy-strength set, then "View progress" from its sheet ──
-  await page.click('.today-tile[data-program=easy]');
+  await page.click('.today-row[data-program=easy]');
   await page.click('.ex-row[data-key=deadbug]');
   await page.click('#sheetLogBtn');
   await page.click('.sheet-progress-link');

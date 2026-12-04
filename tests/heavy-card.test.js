@@ -1,5 +1,5 @@
-// Task 5: the read-only Heavy card on Today. Made-up numbers.
-const { openApp, check, done, heavyFirst } = require('./harness');
+// The next heavy session's plan, as Today and the session screen use it. Made-up numbers.
+const { openApp, check, done, heavyFirst, heavyPlan } = require('./harness');
 const sess = (id, date, note) => ({ id, date, started_at: date + 'T07:00:00+11:00', finished_at: date + 'T07:40:00+11:00', day: null, program: 'hevy', note, source: 'hevy', timestamp: date + 'T07:00:00+11:00' });
 let p = 0;
 const set = (sid, date, exercise, kind, w, r) => ({ id: `00000000-0000-4000-8000-${String(++p).padStart(12, '0')}`, session_id: sid, date, exercise, lift: '', position: p, kind,
@@ -20,14 +20,18 @@ const tables = {
   const app = await openApp({ tables });
   const errs = []; app.page.on('pageerror', e => errs.push(e.message));
   await heavyFirst(app.page);
-  const text = await app.page.$eval('.heavy-card', el => el.innerText.replace(/\s+/g, ' '));
-  check('card says squat day (after S, D comes S)', /squat day/i.test(text), text);
+  const lifts = () => app.page.evaluate(() => heavyCardInfo().next.lifts.map(t => ({ label: t.label, kg: t.weightKg, band: t.band, sets: t.sets.join(','),
+    needsStart: !!t.needsStart, from: t.from ? { kind: t.from.kind, kg: t.from.weightKg } : null })));
+  const text = await heavyPlan(app.page);
+  check('next is a squat day (after S, D comes S)', await app.page.evaluate(() => heavyCardInfo().day === 'Squat day'), text);
   check('upper lift alternates to seated press at 26 kg (+1)', /Seated press 26 kg/.test(text), text);
   check('box squat 51 kg (+1)', /Box squat 51 kg/.test(text), text);
-  check('chin-ups ask for a band (none recorded)', /Chin-ups Pick band 2×6–8 not recorded yet/i.test(text), text);
-  check('sets shown as 2×5, 1×5+', text.includes('2×5, 1×5+'), text);
-  check('no last-session date (dropped from Today)', !/Last \w{3} \d/.test(text), text);
-  check('start is enabled', await app.page.$eval('.heavy-start', b => !b.disabled && /START/i.test(b.innerText)));
+  let l = await lifts();
+  const chin = l.find(x => /chin/i.test(x.label));
+  check('chin-ups have no band yet (none recorded)', chin && !chin.band && chin.needsStart, JSON.stringify(chin));
+  check('main lift sets are 2×5, 1×5+', l[0].sets === '5,5,5+', l[0].sets);
+  check('heavy row opens the session screen', await app.page.click('.today-row[data-program=heavy]').then(() => app.page.isVisible('#heavySession')));
+  await app.page.evaluate(() => closeHeavySession());
   // Move the failed bench to the earlier session and press to the later one, so bench is next
   await app.page.evaluate(() => {
     const A = '10000000-0000-4000-8000-000000000001', B = '10000000-0000-4000-8000-000000000002';
@@ -37,9 +41,10 @@ const tables = {
     });
     renderHeavyCard();
   });
-  const t2 = await app.page.$eval('.heavy-card', el => el.innerText.replace(/\s+/g, ' '));
-  check('a failed bench shows the reset (45 → 90% = 40.5 → 40)', /Bench 40 kg/.test(t2) && t2.includes('reset from 45'), t2);
-  check('bench goes with ring rows, which ask for a height', /Ring rows Set height/i.test(t2), t2);
+  l = await lifts();
+  const bench = l.find(x => x.label === 'Bench');
+  check('a failed bench resets (45 → 90% = 40.5 → 40)', bench && bench.kg === 40 && bench.from?.kind === 'reset' && bench.from.kg === 45, JSON.stringify(bench));
+  check('bench goes with ring rows', l.some(x => x.label === 'Ring rows'), JSON.stringify(l));
   await app.page.screenshot({ path: process.env.SHOT || '/dev/null', fullPage: false }).catch(() => {});
   check('no page errors', errs.length === 0, errs.join('; '));
   await app.close();
