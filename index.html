@@ -1228,24 +1228,28 @@ function ringStandard(cm) {
 // ─── SQUAT DEPTH DRILL ────────────────────────────────────────────────────────
 // Back box squats on non-gym days, toward a full-depth back squat with load; at 20 kg Heavy takes over
 // (its box squat → back squat swap). 2 × 5: 3 s down, a light touch on the box, up fast. The box is the
-// depth gauge throughout. After each session it's rated Clean (heels down, smooth rise, no grind or
-// tipping onto the toes) or Grind, and the next session follows:
-//   Stage 1, broomstick: from 48 cm, 2 cm lower after a clean session, 2 cm higher after a grind.
-//     Full depth (hip crease just below the top of the knee, side-on) is measured near the end and set
-//     on the sheet; the box never goes below it. 2 clean sessions at full depth → stage 2.
-//   Stage 2, 8 kg bar: from 6 cm above full depth, the same box rule. Clean at full depth → stage 3.
-//   Stage 3, load: box at full depth, +1 kg after a clean session, −1 kg after a grind (not below the bar).
-//   Clean at 20 kg: done. The sheet says to switch Heavy to back squat, and the drill retires a week later.
-// Hidden on Heavy's set days (Mon/Wed/Fri). The plan is never stored: it's worked out from the rated
-// sessions each time. Ratings and the full-depth height are checkins rows (dated; the newest wins).
+// depth gauge throughout. Each session is rated Clean (heels down, smooth rise, no grind or tipping onto
+// the toes) or Grind. Like the rest of Easy Strength it moves weekly: once a level has held for
+// SQUAT_BUMP_NEED (a week, 3 clean sessions; a grind restarts it), the next level is offered and moves
+// when you tap Bump. Nothing drops by itself; − steps back a level by hand.
+//   Stage 1, broomstick: from 48 cm, 2 cm lower a step, down to full depth (hip crease just below the
+//     top of the knee, side-on), measured near the end and set on the sheet.
+//   Stage 2, 8 kg bar: a week at full depth offers the bar, from 6 cm above full depth, then 2 cm a step.
+//   Stage 3, load: a week at full depth with the bar offers +1 kg, then +1 kg a step, to 20 kg.
+//   A week at 20 kg: done. The sheet says to switch Heavy to back squat, and the drill retires a week later.
+// Hidden on Heavy's set days (Mon/Wed/Fri). The level, ratings and full depth are checkins rows
+// (dated; the latest on or before a day wins).
 const SQUAT = {
   target: { sets: 2, repsPerSet: 5 },
-  startCm: 48, stepCm: 2, minCm: 10, maxCm: 120, rampCm: 6, cleanAtDepth: 2,
+  startCm: 48, stepCm: 2, minCm: 10, maxCm: 120, rampCm: 6,
   barKg: 8, goalKg: 20, stepKg: 1, maxKg: 40, retireDays: 7,
 };
+const SQUAT_BUMP_NEED = { day: 7, session: 3 }; // session: clean sessions
+const SQUAT_LEVEL_HABIT = 'squat:level';   // date: from when; note: 'stage:box:kg', e.g. '1:46:', '3:42:9', 'done:42:20'
 const SQUAT_RATING_HABIT = 'squat:rating'; // date: the session; note: 'clean' or 'grind'
 const SQUAT_DEPTH_HABIT = 'squat:depth';   // date: from when; note: full-depth box height in cm
 const SQUAT_STAGE_LABEL = { 1: 'Stage 1 · broomstick', 2: 'Stage 2 · 8 kg bar', 3: 'Stage 3 · load' };
+const SQUAT_START = { stage: 1, box: SQUAT.startCm, kg: null, since: '' };
 
 const isGymDay = ds => HEAVY_PROGRAM.liftDays.includes(new Date(ds + 'T12:00:00').getDay());
 
@@ -1255,15 +1259,27 @@ function nextSquatDay(ds) {
   return '';
 }
 
-function squatDepthRows() {
-  return checkins.filter(c => c.habit === SQUAT_DEPTH_HABIT && parseInt(c.note, 10) > 0)
+// Rows of one squat habit, latest first
+function squatRows(habit) {
+  return checkins.filter(c => c.habit === habit && c.note)
     .sort((a, b) => b.date.localeCompare(a.date) || (b.timestamp || '').localeCompare(a.timestamp || ''));
 }
 
 // Measured full-depth box height on `ds`, or null until it's set
 function squatDepthOn(ds = localDateKey(new Date())) {
-  const row = squatDepthRows().find(c => c.date <= ds);
+  const row = squatRows(SQUAT_DEPTH_HABIT).find(c => c.date <= ds && parseInt(c.note, 10) > 0);
   return row ? parseInt(row.note, 10) : null;
+}
+
+const parseSquatLevel = (note, since) => {
+  const [st, box, kg] = note.split(':');
+  return { stage: st === 'done' ? 'done' : parseInt(st, 10), box: parseInt(box, 10), kg: kg === '' || kg == null ? null : Number(kg), since };
+};
+
+// The level on `ds`: { stage: 1 | 2 | 3 | 'done', box, kg (null with a broomstick), since: when it took effect }
+function squatLevel(ds = localDateKey(new Date())) {
+  const row = squatRows(SQUAT_LEVEL_HABIT).find(c => c.date <= ds && /^(1|2|3|done):\d+:/.test(c.note));
+  return row ? parseSquatLevel(row.note, row.date) : { ...SQUAT_START };
 }
 
 // { date: 'clean' | 'grind' }, the newest row for a date winning
@@ -1275,57 +1291,69 @@ function squatRatings() {
   return out;
 }
 
-// What a day's session was done at: its last logged set
-function squatSession(ds) {
-  return logs.filter(l => l.date === ds && l.squat?.reps != null)
-    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0]?.squat || null;
+const hasSquatSession = ds => logs.some(l => l.date === ds && l.squat?.reps != null);
+
+// Days (inclusive) and clean sessions in the current run at today's level: counting back from today to
+// when the level took effect, stopping at a grind. Unrated sessions are neutral. Today counts once rated.
+function squatStreak(today = localDateKey(new Date())) {
+  const since = squatLevel(today).since, ratings = squatRatings();
+  let start = null, session = 0;
+  for (const d of Object.keys(ratings).filter(d => d <= today && d >= since && hasSquatSession(d)).sort().reverse()) {
+    if (ratings[d] === 'grind') break;
+    start = d;
+    session++;
+  }
+  if (!start) return { day: 0, session: 0 };
+  const end = ratings[today] === 'clean' ? today : addDaysKey(today, -1);
+  return { day: Math.round((new Date(end) - new Date(start)) / 86400000) + 1, session };
 }
 
-// The plan after one rated session `s` (what was done: box, kg), with full depth `depth` (cm or null)
-function squatStep(p, s, rating, depth, ds) {
-  const clean = rating === 'clean', box = s.box ?? p.box;
-  const lower = cm => Math.max(depth ?? SQUAT.minCm, cm - SQUAT.stepCm);
-  const higher = cm => Math.min(SQUAT.maxCm, cm + SQUAT.stepCm);
-  if (p.stage === 3) {
-    const kg = s.kg ?? p.kg, at = depth ?? p.box;
-    if (!clean) return { ...p, box: at, kg: Math.max(SQUAT.barKg, kg - SQUAT.stepKg) };
-    if (kg >= SQUAT.goalKg) return { ...p, stage: 'done', kg, doneOn: ds };
-    return { ...p, box: at, kg: Math.min(SQUAT.goalKg, kg + SQUAT.stepKg) };
-  }
-  if (!clean) return { ...p, box: higher(box), atDepth: 0 };
-  const atDepth = depth != null && box <= depth;
-  if (p.stage === 1) {
-    if (!atDepth) return { ...p, box: lower(box), atDepth: 0 };
-    const n = p.atDepth + 1;
-    return n >= SQUAT.cleanAtDepth
-      ? { ...p, stage: 2, box: Math.min(SQUAT.maxCm, depth + SQUAT.rampCm), kg: SQUAT.barKg, atDepth: 0 }
-      : { ...p, box: depth, atDepth: n };
-  }
-  return atDepth ? { ...p, stage: 3, box: depth, kg: SQUAT.barKg + SQUAT.stepKg } : { ...p, box: lower(box) };
+// The level after `l` (null when there's nowhere to go: the box is as low as it goes with no full depth set)
+function nextSquatLevel(l, depth) {
+  const floor = depth ?? SQUAT.minCm, atDepth = depth != null && l.box <= depth;
+  if (l.stage === 'done') return null;
+  if (l.stage === 3) return l.kg >= SQUAT.goalKg ? { ...l, stage: 'done' }
+    : { ...l, box: depth ?? l.box, kg: Math.min(SQUAT.goalKg, l.kg + SQUAT.stepKg) };
+  if (atDepth) return l.stage === 1 ? { stage: 2, box: Math.min(SQUAT.maxCm, depth + SQUAT.rampCm), kg: SQUAT.barKg }
+    : { stage: 3, box: depth, kg: SQUAT.barKg + SQUAT.stepKg };
+  return l.box > floor ? { ...l, box: Math.max(floor, l.box - SQUAT.stepCm) } : null;
 }
 
-// The plan for a session on `ds`, from every session rated before it:
-// { stage: 1 | 2 | 3 | 'done', box, kg (null with a broomstick), atDepth: clean sessions at full depth, doneOn }
-function squatPlan(ds = localDateKey(new Date())) {
-  let p = { stage: 1, box: SQUAT.startCm, kg: null, atDepth: 0, doneOn: null };
-  const ratings = squatRatings();
-  for (const d of Object.keys(ratings).sort()) {
-    if (d >= ds || p.stage === 'done') break;
-    const s = squatSession(d);
-    if (s) p = squatStep(p, s, ratings[d], squatDepthOn(d), d);
-  }
-  return p;
+// The level before `l`, for stepping back by hand: box 2 cm higher, or 1 kg lighter in stage 3
+function prevSquatLevel(l) {
+  if (l.stage === 'done') return null;
+  if (l.stage === 3) return l.kg > SQUAT.barKg ? { ...l, kg: l.kg - SQUAT.stepKg } : null;
+  return l.box < SQUAT.maxCm ? { ...l, box: Math.min(SQUAT.maxCm, l.box + SQUAT.stepCm) } : null;
+}
+
+// What a level change is called: 'box 46 cm', '9 kg', 'stage 2: 8 kg bar, box 48 cm', or the hand-over
+function squatLevelLabel(from, to) {
+  if (to.stage === 'done') return `done: switch Heavy to back squat`;
+  if (to.stage !== from.stage) return `${SQUAT_STAGE_LABEL[to.stage].toLowerCase()}, ${fmtSquatPlan(to)}`;
+  if (to.kg !== from.kg) return `${fmtKg(to.kg)} kg`;
+  return `box ${fmtCm(to.box)}`;
+}
+
+// Bump state for today's level, like ringBump: a move queued for tomorrow, an offer once the level has
+// held for SQUAT_BUMP_NEED, or neither (with the streak so far)
+function squatBump(today = localDateKey(new Date())) {
+  const cur = squatLevel(today), tomorrow = squatLevel(addDaysKey(today, 1));
+  if (tomorrow.since !== cur.since) return { pending: { label: squatLevelLabel(cur, tomorrow) } };
+  const streak = squatStreak(today);
+  if (!streakMet(streak, SQUAT_BUMP_NEED)) return { streak };
+  const next = nextSquatLevel(cur, squatDepthOn(today));
+  return next ? { offer: { level: next, label: squatLevelLabel(cur, next) }, streak } : { streak, needDepth: true };
 }
 
 // Done and past the retirement week: the drill leaves Easy Strength (its logs stay in Stats)
 function squatRetired(ds = localDateKey(new Date())) {
-  const p = squatPlan(ds);
-  return p.stage === 'done' && ds > addDaysKey(p.doneOn, SQUAT.retireDays);
+  const l = squatLevel(ds);
+  return l.stage === 'done' && ds > addDaysKey(l.since, SQUAT.retireDays);
 }
 
 function squatTarget() {
   const today = localDateKey(new Date());
-  return isGymDay(today) || squatPlan(today).stage === 'done' ? null : { ...SQUAT.target };
+  return isGymDay(today) || squatLevel(today).stage === 'done' ? null : { ...SQUAT.target };
 }
 
 // The latest session, while it waits for a rating (today's once its sets are done), else null
@@ -1339,47 +1367,65 @@ function squatToRate(today = localDateKey(new Date())) {
 const fmtSquatLoad = p => p.kg != null ? `${fmtKg(p.kg)} kg bar` : 'broomstick';
 const fmtSquatPlan = p => `${fmtSquatLoad(p)} · box ${fmtCm(p.box)}`;
 
-// Rate a session clean or grind; null clears its rating
-function rateSquat(ds, note) {
+// Replace a squat habit's rows on `ds` with one holding `note` (none if note is null)
+function saveSquatRow(habit, ds, note) {
   abortLoad();
-  checkins.filter(c => c.habit === SQUAT_RATING_HABIT && c.date === ds).forEach(c => queueDelete('checkins', c.id));
-  checkins = checkins.filter(c => !(c.habit === SQUAT_RATING_HABIT && c.date === ds));
-  if (note) {
-    const c = { id: newId(), habit: SQUAT_RATING_HABIT, date: ds, note, timestamp: new Date().toISOString() };
+  checkins.filter(c => c.habit === habit && c.date === ds).forEach(c => queueDelete('checkins', c.id));
+  checkins = checkins.filter(c => !(c.habit === habit && c.date === ds));
+  if (note != null) {
+    const c = { id: newId(), habit, date: ds, note, timestamp: new Date().toISOString() };
     markPending(c);
     checkins = [c, ...checkins];
   }
   saveTableCache('checkins');
   pushPending();
-  // Rating an earlier session moves today's plan
-  if (ds < localDateKey(new Date()) && !sheetEdit) useSquatPlan();
+}
+
+// Rate a session clean or grind; null clears its rating
+function rateSquat(ds, note) {
+  saveSquatRow(SQUAT_RATING_HABIT, ds, note);
   renderCards();
 }
 
 // Full depth from today: the box height on the sheet
 function setSquatDepth() {
-  const today = localDateKey(new Date()), cm = state.squat.box;
-  abortLoad();
-  squatDepthRows().filter(c => c.date === today).forEach(c => queueDelete('checkins', c.id));
-  checkins = checkins.filter(c => !(c.habit === SQUAT_DEPTH_HABIT && c.date === today));
-  const c = { id: newId(), habit: SQUAT_DEPTH_HABIT, date: today, note: String(cm), timestamp: new Date().toISOString() };
-  markPending(c);
-  checkins = [c, ...checkins];
-  saveTableCache('checkins');
-  pushPending();
+  saveSquatRow(SQUAT_DEPTH_HABIT, localDateKey(new Date()), String(state.squat.box));
   renderCards();
 }
 
-// The sheet follows today's plan: variant, box height and load
-function useSquatPlan() {
-  const p = squatPlan();
-  if (p.stage === 'done') return;
-  state.squat.variant = p.kg != null ? 'Bar' : 'Broomstick';
-  state.squat.box = p.box;
-  state.squat.kg = p.kg;
+const squatLevelNote = l => `${l.stage}:${l.box}:${l.kg ?? ''}`;
+
+// dir > 0: take the offered level; dir < 0: step back a level by hand. From today if today's sets
+// aren't done, else from tomorrow. undo: drop a move queued for tomorrow.
+function bumpSquat(dir, undo) {
+  const today = localDateKey(new Date());
+  if (undo) {
+    abortLoad();
+    squatRows(SQUAT_LEVEL_HABIT).filter(c => c.date > today).forEach(c => queueDelete('checkins', c.id));
+    checkins = checkins.filter(c => !(c.habit === SQUAT_LEVEL_HABIT && c.date > today));
+    saveTableCache('checkins');
+    pushPending();
+  } else {
+    const cur = squatLevel(today);
+    const to = dir > 0 ? squatBump(today).offer?.level : prevSquatLevel(cur);
+    if (!to) return;
+    const date = todaySetsFor('squat') >= SQUAT.target.sets ? addDaysKey(today, 1) : today;
+    saveSquatRow(SQUAT_LEVEL_HABIT, date, squatLevelNote(to));
+    if (date === today && !sheetEdit) useSquatPlan();
+  }
+  renderCards();
 }
 
-// Box (cm) or load (kg) for the next set only; the rating moves the plan
+// The sheet follows today's level: variant, box height and load
+function useSquatPlan() {
+  const l = squatLevel();
+  if (l.stage === 'done') return;
+  state.squat.variant = l.kg != null ? 'Bar' : 'Broomstick';
+  state.squat.box = l.box;
+  state.squat.kg = l.kg;
+}
+
+// Box (cm) or load (kg) for the next set only; the bump moves the level
 function stepSquat(field, d) {
   const s = state.squat;
   if (field === 'box') s.box = Math.min(SQUAT.maxCm, Math.max(SQUAT.minCm, (s.box ?? SQUAT.startCm) + d));
@@ -3504,7 +3550,7 @@ function renderCards() {
     const rest = restRemaining(ex.key);
     if (target) { totalTarget += target.sets; totalDone += Math.min(done, target.sets); }
     const status = ex.key === 'chinup' && chinOff ? 'off'
-      : ex.drill && !target ? (squatPlan(today).stage === 'done' ? 'done' : 'off')
+      : ex.drill && !target ? (squatLevel(today).stage === 'done' ? 'done' : 'off')
       : target && done >= target.sets ? 'done' : (rest > 0 ? 'rest' : 'ready');
     if (ex.drill) return { ex, done, target, rest, status };
     if (ex.key === 'chinup' && target && state.chinup.variant === 'Band-Assisted') {
@@ -3598,13 +3644,13 @@ function renderCards() {
   renderToday();
 }
 
-// The squat drill's row on the Easy Strength page: today's planned load and box, the rating once the
-// sets are done, the next session once rated, and the hand-over to Heavy at the goal
+// The squat drill's row on the Easy Strength page: today's level, the rating once the sets are done,
+// the weekly bump (offered or queued), and the hand-over to Heavy at the goal
 function squatRowHtml({ ex, done, target, status }, today) {
-  const p = squatPlan(today), toRate = squatToRate(today), rated = squatRatings()[today];
+  const l = squatLevel(today), toRate = squatToRate(today), rated = squatRatings()[today];
   const open = `onclick="openLogSheet('${ex.key}')" data-key="${ex.key}"`;
   const dot = `<span class="ex-dot" style="background:${ex.color}"></span>`;
-  if (p.stage === 'done') {
+  if (l.stage === 'done') {
     return `<button class="ex-row done" ${open}>${dot}
         <span class="ex-row-main"><span class="ex-row-name">${ex.label}</span></span>
         <span class="ex-row-sub">${fmtKg(SQUAT.goalKg)} kg to full depth ✓ <span class="ex-row-up">Switch Heavy to back squat</span></span>
@@ -3617,17 +3663,19 @@ function squatRowHtml({ ex, done, target, status }, today) {
         <span class="ex-row-sub">Gym day${done ? ` · ${done} extra set${done !== 1 ? 's' : ''}` : ''} · ${h(nextSquatDay(today))} next</span>
       </button>`;
   }
-  const chip = toRate ? '<span class="bump-chip">Rate</span>' : '';
+  const { pending, offer } = squatBump(today);
+  const chip = toRate ? '<span class="bump-chip">Rate</span>' : offer ? '<span class="bump-chip">↑ Bump</span>' : '';
   if (status === 'done') {
-    const next = rated ? ` · ${rated === 'clean' ? 'Clean' : 'Grind'} → ${h(squatNextLabel(today))}`
-      : ` · <span class="ex-row-up">Clean or grind?</span>`;
+    const next = !rated ? ` · <span class="ex-row-up">Clean or grind?</span>`
+      : ` · ${rated === 'clean' ? 'Clean' : 'Grind'}${pending ? ` · ↑ ${h(pending.label)} next` : offer ? ` · <span class="ex-row-up">↑ ${h(offer.label)}?</span>` : ''}`;
     return `<button class="ex-row done" ${open}>${dot}
         <span class="ex-row-main"><span class="ex-row-name">${ex.label}</span></span>
-        <span class="ex-row-sub">${h(fmtSquatPlan(p))} · ${done} sets${next}</span>
+        <span class="ex-row-sub">${h(fmtSquatPlan(l))} · ${done} sets${next}</span>
         ${chip}<span class="ex-row-check">✓</span>
       </button>`;
   }
-  const sub = `${h(fmtSquatPlan(p))} · ${fmtTarget(target)}${toRate ? ` <span class="ex-row-up">· rate ${fmtDow(toRate)}?</span>` : ''}`;
+  const sub = `${h(fmtSquatPlan(l))} · ${fmtTarget(target)}${toRate ? ` <span class="ex-row-up">· rate ${fmtDow(toRate)}?</span>`
+    : offer ? ` <span class="ex-row-up">→ ${h(offer.label)}</span>` : ''}`;
   const stateHtml = '<span class="ex-row-state ready">Ready</span>';
   return `<button class="ex-row" ${open}>
       ${ringHtml(done, target.sets)}
@@ -3635,15 +3683,6 @@ function squatRowHtml({ ex, done, target, status }, today) {
       ${chip ? `<span class="ex-row-states">${stateHtml}${chip}</span>` : stateHtml}
       <span class="ex-row-chev">›</span>
     </button>`;
-}
-
-// The next session after today's rating: 'box 46 cm', '9 kg', 'stage 2: 8 kg bar · box 46 cm' or the goal
-function squatNextLabel(today) {
-  const p = squatPlan(today), n = squatPlan(addDaysKey(today, 1));
-  if (n.stage === 'done') return `${fmtKg(SQUAT.goalKg)} kg goal ✓`;
-  if (n.stage !== p.stage) return `${SQUAT_STAGE_LABEL[n.stage].toLowerCase()}, ${fmtSquatPlan(n)}`;
-  if (n.kg !== p.kg) return `${fmtKg(n.kg)} kg`;
-  return n.box !== p.box ? `box ${fmtCm(n.box)}` : `same again, box ${fmtCm(n.box)}`;
 }
 
 // ─── PERSONAL BESTS ───────────────────────────────────────────────────────────
@@ -3953,14 +3992,15 @@ function renderLogSheet() {
   ).join('');
 }
 
-// Squat drill target row: the stage and today's plan, then Clean / Grind once the sets are done,
-// then the next session (with Change to re-rate). An unrated earlier session asks first.
+// Squat drill target row, in order: the hand-over at the goal; Clean / Grind for a session waiting on a
+// rating; a bump queued for tomorrow (Undo); the weekly bump offer; otherwise the level with − to step
+// back a level, the week's progress, and Change for today's rating.
 function renderSquatTarget(el, today, done) {
-  const p = squatPlan(today), toRate = squatToRate(today), rated = squatRatings()[today];
-  const depth = squatDepthOn(today);
-  el.classList.toggle('bump', !!toRate || p.stage === 'done');
-  if (p.stage === 'done') {
-    el.innerHTML = `<span class="grow">${fmtKg(SQUAT.goalKg)} kg to full depth ✓ Time for <b>normal back squats in Heavy</b>: use its box squat → back squat swap. This drill retires ${fmtDow(addDaysKey(p.doneOn, SQUAT.retireDays + 1))}.</span>`;
+  const l = squatLevel(today), toRate = squatToRate(today), rated = squatRatings()[today];
+  const { pending, offer, streak, needDepth } = squatBump(today), isDone = done >= SQUAT.target.sets;
+  el.classList.toggle('bump', !!toRate || !!offer || l.stage === 'done');
+  if (l.stage === 'done') {
+    el.innerHTML = `<span class="grow">${fmtKg(SQUAT.goalKg)} kg to full depth ✓ Time for <b>normal back squats in Heavy</b>: use its box squat → back squat swap. This drill retires ${fmtDow(addDaysKey(l.since, SQUAT.retireDays + 1))}.</span>`;
     return;
   }
   if (toRate) {
@@ -3969,17 +4009,24 @@ function renderSquatTarget(el, today, done) {
       <button onclick="rateSquat('${toRate}','grind')">Grind</button><button class="primary" onclick="rateSquat('${toRate}','clean')">Clean</button>`;
     return;
   }
-  if (rated && done >= SQUAT.target.sets) {
-    el.innerHTML = `<span class="grow">${rated === 'clean' ? 'Clean' : 'Grind'} ✓ Next time <b>${h(squatNextLabel(today))}</b></span>
-      <button onclick="rateSquat('${today}',null)">Change</button>`;
+  const change = rated && isDone ? `<button onclick="rateSquat('${today}',null)" aria-label="Change today's rating">${rated === 'clean' ? 'Clean' : 'Grind'} ✎</button>` : '';
+  if (pending) {
+    el.innerHTML = `<span class="grow">Next time <b>${h(pending.label)}</b></span><button onclick="bumpSquat(0,true)">Undo</button>`;
+    return;
+  }
+  if (offer) {
+    el.innerHTML = `<span class="grow">A clean week at ${h(fmtSquatPlan(l))} ✓ ${isDone ? 'Next time' : 'Ready for'} <b>${h(offer.label)}</b>?</span>
+      <button class="primary" onclick="bumpSquat(1)">${isDone ? 'Bump' : 'Bump today'}</button>`;
     return;
   }
   if (isGymDay(today)) {
-    el.innerHTML = `<span class="grow">Gym day · <b>${h(nextSquatDay(today))}</b> next · plan ${h(fmtSquatPlan(p))}</span>`;
+    el.innerHTML = `<span class="grow">Gym day · <b>${h(nextSquatDay(today))}</b> next · ${h(fmtSquatPlan(l))}</span>`;
     return;
   }
-  const progress = p.stage === 1 && depth != null && p.box <= depth ? ` · ${p.atDepth} of ${SQUAT.cleanAtDepth} clean at full depth` : '';
-  el.innerHTML = `<span class="grow">${SQUAT_STAGE_LABEL[p.stage]} · <b>${fmtTarget(SQUAT.target)}</b> at <b>${p.stage === 3 ? `${fmtKg(p.kg)} kg · ` : ''}box ${fmtCm(p.box)}</b>${progress}</span>`;
+  const week = needDepth ? ' · set full depth to go on'
+    : Object.entries(SQUAT_BUMP_NEED).map(([unit, n]) => ` · ${unit === 'session' ? 'clean' : unit} ${Math.min(streak?.[unit] || 0, n)} of ${n}`).join('');
+  el.innerHTML = `${isDone ? '' : `<button onclick="bumpSquat(-1)" aria-label="Step back a level"${prevSquatLevel(l) ? '' : ' disabled'}>−</button>`}
+    <span class="grow">${SQUAT_STAGE_LABEL[l.stage]} · <b>${fmtTarget(SQUAT.target)}</b> at <b>${l.stage === 3 ? `${fmtKg(l.kg)} kg · ` : ''}box ${fmtCm(l.box)}</b>${week}</span>${change}`;
 }
 
 // Squat drill steppers: box height (cm), the bar's load (kg), and the measured full-depth height.
