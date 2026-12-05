@@ -65,6 +65,8 @@ async function logThroughUi(html, isNew) {
   if (oldHtml.includes('id="dayTagPills"')) {
     const before = await logThroughUi(oldHtml, false);
     const after = await logThroughUi(undefined, true);
+    // The squat drill's columns came later (supabase/squat_drill.sql); they're null on other exercises' rows
+    after.workouts = after.workouts.map(w => w.replace(/,"squat_[a-z_]+":null/g, ''));
     check('easy-strength set from the program page pushes the same row as before', before.workouts.length > 0 && JSON.stringify(before.workouts) === JSON.stringify(after.workouts), `${after.workouts}\n      vs ${before.workouts}`);
     check('calf set from the program page pushes the same row as before', before.calf_rehab.length > 0 && JSON.stringify(before.calf_rehab) === JSON.stringify(after.calf_rehab), `${after.calf_rehab}\n      vs ${before.calf_rehab}`);
   } else console.log('(skipped push regression: origin/main already has the redesign)');

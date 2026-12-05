@@ -31,16 +31,17 @@ select
   'easy', w.date, w.timestamp,
   e.exercise,
   nullif(concat_ws(' · ', e.variant, e.band), ''),
-  null, 'work', n.set_no, e.reps, null, null, e.height_cm, null, coalesce(w.notes, '')
+  null, 'work', n.set_no, e.reps, null, e.weight_kg, e.height_cm, null, coalesce(w.notes, '')
 from public.workouts w
 cross join lateral (values
-  ('chin-up',     w.chinup_variant,     w.chinup_sets,     w.chinup_reps,     w.chinup_band, null::int),
-  ('push-up',     w.pushup_variant,     w.pushup_sets,     w.pushup_reps,     null,          w.pushup_height),
-  ('deadbug',     w.deadbug_variant,    w.deadbug_sets,    w.deadbug_reps,    null,          null),
-  ('burpee',      w.burpee_variant,     w.burpee_sets,     w.burpee_reps,     null,          null),
-  ('split-squat', w.splitsquat_variant, w.splitsquat_sets, w.splitsquat_reps, null,          null),
-  ('step-up',     w.stepup_variant,     w.stepup_sets,     w.stepup_reps,     null,          null)
-) as e(exercise, variant, sets, reps, band, height_cm)
+  ('chin-up',     w.chinup_variant,     w.chinup_sets,     w.chinup_reps,     w.chinup_band, null::int,       null::numeric),
+  ('push-up',     w.pushup_variant,     w.pushup_sets,     w.pushup_reps,     null,          w.pushup_height, null),
+  ('deadbug',     w.deadbug_variant,    w.deadbug_sets,    w.deadbug_reps,    null,          null,            null),
+  ('burpee',      w.burpee_variant,     w.burpee_sets,     w.burpee_reps,     null,          null,            null),
+  ('split-squat', w.splitsquat_variant, w.splitsquat_sets, w.splitsquat_reps, null,          null,            null),
+  ('step-up',     w.stepup_variant,     w.stepup_sets,     w.stepup_reps,     null,          null,            null),
+  ('box-squat-drill', w.squat_variant,  w.squat_sets,      w.squat_reps,      null,          w.squat_box_cm,  w.squat_kg)
+) as e(exercise, variant, sets, reps, band, height_cm, weight_kg)
 cross join lateral generate_series(1, greatest(coalesce(e.sets, 1), 1)) as n(set_no)
 where e.sets is not null or e.reps is not null
 
@@ -83,6 +84,6 @@ comment on column public.training_log.variant is 'Heavy: chin-up band. Easy: var
 comment on column public.training_log.side is 'L or R for single-leg calf work; otherwise null.';
 comment on column public.training_log.kind is 'warmup, work or amrap (heavy only distinguishes these; easy and calf are all work).';
 comment on column public.training_log.set_no is 'Set number within the log entry (heavy: position within the session).';
-comment on column public.training_log.weight_kg is 'Load in kg (heavy: total incl. the 8 kg bar; calf: kettlebell).';
-comment on column public.training_log.height_cm is 'Ring height (ring push-ups, ring rows) or seat height (calf sit to stand), cm.';
+comment on column public.training_log.weight_kg is 'Load in kg (heavy and the easy box-squat-drill: total incl. the 8 kg bar; calf: kettlebell).';
+comment on column public.training_log.height_cm is 'Ring height (ring push-ups, ring rows), box height (box squats, box-squat-drill) or seat height (calf sit to stand), cm.';
 comment on column public.training_log.e1rm_kg is 'Estimated 1-rep max (Epley: weight × (1 + reps/30), counting at most 12 reps, so longer sets are scored conservatively) for heavy work/amrap sets with a weight.';

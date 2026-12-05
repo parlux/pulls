@@ -873,6 +873,8 @@
     <div class="variant-pills" id="sheetVariants"></div>
     <div class="variant-pills" id="sheetBands" hidden></div>
     <div class="sheet-target ring-height" id="sheetHeight" hidden></div>
+    <div class="sheet-target ring-height" id="sheetLoad" hidden></div>
+    <div class="sheet-target" id="sheetDepth" hidden></div>
     <div class="sheet-vol" id="sheetVol" hidden></div>
     <div class="stepper">
       <button class="stepper-btn" onclick="stepReps(-1)" aria-label="One fewer rep">−</button>
@@ -1014,6 +1016,8 @@ const EXERCISES = [
   { key: 'burpee', label: 'Burpees',   color: '#d63a2f', paused: true, variants: ['Step', 'No Jump', 'No Pushup', 'Full'] },
   { key: 'splitsquat', label: 'Split Squats', color: '#9b6ef0', variants: ['Assisted', 'Bodyweight', 'Rear-Foot Elevated', 'Weighted'] },
   { key: 'stepup', label: 'Step Ups',  color: '#2fb5b5', paused: true, variants: ['Assisted', 'Milk Crate', 'Bench', 'Weighted'] },
+  // drill: the squat depth drill (see SQUAT DEPTH DRILL): a planned 2 × 5 on non-gym days, no ladder, rank or PRs
+  { key: 'squat', label: 'Box Squats', color: '#d0679b', drill: true, variants: ['Broomstick', 'Bar'] },
 ];
 // The exercises currently in the program (EXERCISES also keeps paused ones so their data is kept)
 const ACTIVE_EXERCISES = EXERCISES.filter(ex => !ex.paused);
@@ -1221,6 +1225,168 @@ function ringStandard(cm) {
   return [lerp(25, 10), lerp(75, 35), lerp(50, 30)];
 }
 
+// ─── SQUAT DEPTH DRILL ────────────────────────────────────────────────────────
+// Back box squats on non-gym days, toward a full-depth back squat with load; at 20 kg Heavy takes over
+// (its box squat → back squat swap). 2 × 5: 3 s down, a light touch on the box, up fast. The box is the
+// depth gauge throughout. After each session it's rated Clean (heels down, smooth rise, no grind or
+// tipping onto the toes) or Grind, and the next session follows:
+//   Stage 1, broomstick: from 48 cm, 2 cm lower after a clean session, 2 cm higher after a grind.
+//     Full depth (hip crease just below the top of the knee, side-on) is measured near the end and set
+//     on the sheet; the box never goes below it. 2 clean sessions at full depth → stage 2.
+//   Stage 2, 8 kg bar: from 6 cm above full depth, the same box rule. Clean at full depth → stage 3.
+//   Stage 3, load: box at full depth, +1 kg after a clean session, −1 kg after a grind (not below the bar).
+//   Clean at 20 kg: done. The sheet says to switch Heavy to back squat, and the drill retires a week later.
+// Hidden on Heavy's set days (Mon/Wed/Fri). The plan is never stored: it's worked out from the rated
+// sessions each time. Ratings and the full-depth height are checkins rows (dated; the newest wins).
+const SQUAT = {
+  target: { sets: 2, repsPerSet: 5 },
+  startCm: 48, stepCm: 2, minCm: 10, maxCm: 120, rampCm: 6, cleanAtDepth: 2,
+  barKg: 8, goalKg: 20, stepKg: 1, maxKg: 40, retireDays: 7,
+};
+const SQUAT_RATING_HABIT = 'squat:rating'; // date: the session; note: 'clean' or 'grind'
+const SQUAT_DEPTH_HABIT = 'squat:depth';   // date: from when; note: full-depth box height in cm
+const SQUAT_STAGE_LABEL = { 1: 'Stage 1 · broomstick', 2: 'Stage 2 · 8 kg bar', 3: 'Stage 3 · load' };
+
+const isGymDay = ds => HEAVY_PROGRAM.liftDays.includes(new Date(ds + 'T12:00:00').getDay());
+
+// Next non-gym day after `ds`, e.g. 'Tue'
+function nextSquatDay(ds) {
+  for (let i = 1; i <= 7; i++) { const d = addDaysKey(ds, i); if (!isGymDay(d)) return fmtDow(d); }
+  return '';
+}
+
+function squatDepthRows() {
+  return checkins.filter(c => c.habit === SQUAT_DEPTH_HABIT && parseInt(c.note, 10) > 0)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.timestamp || '').localeCompare(a.timestamp || ''));
+}
+
+// Measured full-depth box height on `ds`, or null until it's set
+function squatDepthOn(ds = localDateKey(new Date())) {
+  const row = squatDepthRows().find(c => c.date <= ds);
+  return row ? parseInt(row.note, 10) : null;
+}
+
+// { date: 'clean' | 'grind' }, the newest row for a date winning
+function squatRatings() {
+  const out = {};
+  checkins.filter(c => c.habit === SQUAT_RATING_HABIT && (c.note === 'clean' || c.note === 'grind'))
+    .sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''))
+    .forEach(c => { out[c.date] = c.note; });
+  return out;
+}
+
+// What a day's session was done at: its last logged set
+function squatSession(ds) {
+  return logs.filter(l => l.date === ds && l.squat?.reps != null)
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0]?.squat || null;
+}
+
+// The plan after one rated session `s` (what was done: box, kg), with full depth `depth` (cm or null)
+function squatStep(p, s, rating, depth, ds) {
+  const clean = rating === 'clean', box = s.box ?? p.box;
+  const lower = cm => Math.max(depth ?? SQUAT.minCm, cm - SQUAT.stepCm);
+  const higher = cm => Math.min(SQUAT.maxCm, cm + SQUAT.stepCm);
+  if (p.stage === 3) {
+    const kg = s.kg ?? p.kg, at = depth ?? p.box;
+    if (!clean) return { ...p, box: at, kg: Math.max(SQUAT.barKg, kg - SQUAT.stepKg) };
+    if (kg >= SQUAT.goalKg) return { ...p, stage: 'done', kg, doneOn: ds };
+    return { ...p, box: at, kg: Math.min(SQUAT.goalKg, kg + SQUAT.stepKg) };
+  }
+  if (!clean) return { ...p, box: higher(box), atDepth: 0 };
+  const atDepth = depth != null && box <= depth;
+  if (p.stage === 1) {
+    if (!atDepth) return { ...p, box: lower(box), atDepth: 0 };
+    const n = p.atDepth + 1;
+    return n >= SQUAT.cleanAtDepth
+      ? { ...p, stage: 2, box: Math.min(SQUAT.maxCm, depth + SQUAT.rampCm), kg: SQUAT.barKg, atDepth: 0 }
+      : { ...p, box: depth, atDepth: n };
+  }
+  return atDepth ? { ...p, stage: 3, box: depth, kg: SQUAT.barKg + SQUAT.stepKg } : { ...p, box: lower(box) };
+}
+
+// The plan for a session on `ds`, from every session rated before it:
+// { stage: 1 | 2 | 3 | 'done', box, kg (null with a broomstick), atDepth: clean sessions at full depth, doneOn }
+function squatPlan(ds = localDateKey(new Date())) {
+  let p = { stage: 1, box: SQUAT.startCm, kg: null, atDepth: 0, doneOn: null };
+  const ratings = squatRatings();
+  for (const d of Object.keys(ratings).sort()) {
+    if (d >= ds || p.stage === 'done') break;
+    const s = squatSession(d);
+    if (s) p = squatStep(p, s, ratings[d], squatDepthOn(d), d);
+  }
+  return p;
+}
+
+// Done and past the retirement week: the drill leaves Easy Strength (its logs stay in Stats)
+function squatRetired(ds = localDateKey(new Date())) {
+  const p = squatPlan(ds);
+  return p.stage === 'done' && ds > addDaysKey(p.doneOn, SQUAT.retireDays);
+}
+
+function squatTarget() {
+  const today = localDateKey(new Date());
+  return isGymDay(today) || squatPlan(today).stage === 'done' ? null : { ...SQUAT.target };
+}
+
+// The latest session, while it waits for a rating (today's once its sets are done), else null
+function squatToRate(today = localDateKey(new Date())) {
+  const last = logs.reduce((d, l) => l.squat?.reps != null && l.date <= today && l.date > d ? l.date : d, '');
+  if (!last || squatRatings()[last]) return null;
+  if (last === today && todaySetsFor('squat') < SQUAT.target.sets) return null;
+  return last;
+}
+
+const fmtSquatLoad = p => p.kg != null ? `${fmtKg(p.kg)} kg bar` : 'broomstick';
+const fmtSquatPlan = p => `${fmtSquatLoad(p)} · box ${fmtCm(p.box)}`;
+
+// Rate a session clean or grind; null clears its rating
+function rateSquat(ds, note) {
+  abortLoad();
+  checkins.filter(c => c.habit === SQUAT_RATING_HABIT && c.date === ds).forEach(c => queueDelete('checkins', c.id));
+  checkins = checkins.filter(c => !(c.habit === SQUAT_RATING_HABIT && c.date === ds));
+  if (note) {
+    const c = { id: newId(), habit: SQUAT_RATING_HABIT, date: ds, note, timestamp: new Date().toISOString() };
+    markPending(c);
+    checkins = [c, ...checkins];
+  }
+  saveTableCache('checkins');
+  pushPending();
+  // Rating an earlier session moves today's plan
+  if (ds < localDateKey(new Date()) && !sheetEdit) useSquatPlan();
+  renderCards();
+}
+
+// Full depth from today: the box height on the sheet
+function setSquatDepth() {
+  const today = localDateKey(new Date()), cm = state.squat.box;
+  abortLoad();
+  squatDepthRows().filter(c => c.date === today).forEach(c => queueDelete('checkins', c.id));
+  checkins = checkins.filter(c => !(c.habit === SQUAT_DEPTH_HABIT && c.date === today));
+  const c = { id: newId(), habit: SQUAT_DEPTH_HABIT, date: today, note: String(cm), timestamp: new Date().toISOString() };
+  markPending(c);
+  checkins = [c, ...checkins];
+  saveTableCache('checkins');
+  pushPending();
+  renderCards();
+}
+
+// The sheet follows today's plan: variant, box height and load
+function useSquatPlan() {
+  const p = squatPlan();
+  if (p.stage === 'done') return;
+  state.squat.variant = p.kg != null ? 'Bar' : 'Broomstick';
+  state.squat.box = p.box;
+  state.squat.kg = p.kg;
+}
+
+// Box (cm) or load (kg) for the next set only; the rating moves the plan
+function stepSquat(field, d) {
+  const s = state.squat;
+  if (field === 'box') s.box = Math.min(SQUAT.maxCm, Math.max(SQUAT.minCm, (s.box ?? SQUAT.startCm) + d));
+  else s.kg = Math.min(SQUAT.maxKg, Math.max(SQUAT.barKg, (s.kg ?? SQUAT.barKg) + d * SQUAT.stepKg));
+  renderLogSheet();
+}
+
 // Which ladder a logged entry belongs to: its variant, plus the band for assisted chin-ups
 // and the height for ring push-ups
 function entryTrack(key, e) {
@@ -1231,6 +1397,7 @@ function entryTrack(key, e) {
 // Variant as shown, with the band for assisted chin-ups and the height for ring push-ups
 function variantLabel(key, e) {
   if (isRings(key, e) && e.height) return `${e.variant} · ${fmtCm(e.height)}`;
+  if (key === 'squat' && e.variant) return `${e.variant}${e.kg != null ? ` ${fmtKg(e.kg)} kg` : ''}${e.box ? ` · ${fmtCm(e.box)}` : ''}`;
   return key === 'chinup' && e.variant === 'Band-Assisted' && e.band ? `${e.variant} · ${e.band}` : (e.variant || '');
 }
 
@@ -1307,6 +1474,7 @@ const defaultState = () => ({
   burpee: { variant: 'No Jump',       sets: '1', reps: '' },
   splitsquat: { variant: 'Bodyweight', sets: '1', reps: '' },
   stepup: { variant: 'Milk Crate',    sets: '1', reps: '' },
+  squat: { variant: 'Broomstick', box: 48, kg: null, sets: '1', reps: '' },
 });
 let state = defaultState();
 
@@ -1423,6 +1591,8 @@ function normalizeRecord(r) {
   });
   log.chinup.band = r.chinup_band || '';
   log.pushup.height = r.pushup_height ?? null;
+  log.squat.box = r.squat_box_cm ?? null;
+  log.squat.kg = numOrNull(r.squat_kg);
   return log;
 }
 
@@ -1438,6 +1608,9 @@ function buildFields(log) {
   f.chinup_band = log.chinup?.band || null;
   // Needs supabase/pushup_rings.sql
   f.pushup_height = intOrNull(log.pushup?.height);
+  // Needs supabase/squat_drill.sql
+  f.squat_box_cm = intOrNull(log.squat?.box);
+  f.squat_kg = numOrNull(log.squat?.kg);
   return f;
 }
 
@@ -3079,6 +3252,7 @@ function prefillVariants() {
   });
   usePlannedChinup();
   useCurrentRingHeight();
+  useSquatPlan();
 }
 
 function usePlannedChinup() {
@@ -3174,6 +3348,7 @@ function getTarget(key) {
   if (key === 'chinup' && localDateKey(new Date()) >= CHINUP_PLAN_START && !chinupPlan(localDateKey(new Date()))) return null;
   if (key === 'chinup' && state.chinup.variant === 'Band-Assisted') return { ...CHINUP_ASSIST_TARGET };
   if (isRings(key, state[key])) return { ...RING_TARGET };
+  if (key === 'squat') return squatTarget();
   return fixedTarget(key) || storedTarget(tk, localDateKey(new Date())) || lastSessionTarget(key)
     || (key === 'chinup' ? { ...CHINUP_START_TARGET } : null);
 }
@@ -3236,7 +3411,7 @@ function saveTarget(key, t, effectiveDate) {
 // Before today's target is done: step today's target up/down. After: queue (or undo) tomorrow's bump.
 async function bumpTarget(key, dir) {
   const tk = trackKey(key);
-  if (!tk || fixedTarget(key)) return;
+  if (!tk || fixedTarget(key) || key === 'squat') return;
   if (key === 'chinup' && state.chinup.variant === 'Band-Assisted') return bumpChinupBand(dir);
   if (isRings(key, state[key])) return bumpRingHeight(dir);
   const cur = getTarget(key) || { sets: 1, repsPerSet: defaultReps(key) };
@@ -3276,9 +3451,9 @@ function lastSessionTarget(key) {
 function seedMissingTargets() {
   const today = localDateKey(new Date());
   prefillVariants(); // chin-ups seed the track planned for today
-  ACTIVE_EXERCISES.forEach(({ key, fixed }) => {
+  ACTIVE_EXERCISES.forEach(({ key, fixed, drill }) => {
     const tk = trackKey(key);
-    if (fixed || !tk || storedTarget(tk, today) || (key === 'chinup' && state.chinup.variant === 'Band-Assisted') || isRings(key, state[key])) return;
+    if (fixed || drill || !tk || storedTarget(tk, today) || (key === 'chinup' && state.chinup.variant === 'Band-Assisted') || isRings(key, state[key])) return;
     const t = lastSessionTarget(key);
     if (t) saveTarget(tk, t, today);
   });
@@ -3297,6 +3472,7 @@ function lastEntry(key) {
 }
 
 function restRemaining(key) {
+  if (key === 'squat') return 0; // the drill's sets go back to back
   const entry = lastEntry(key);
   if (!entry || !entry.timestamp) return 0;
   return Math.max(0, READY_AFTER_MS - (Date.now() - new Date(entry.timestamp).getTime()));
@@ -3322,13 +3498,15 @@ function renderCards() {
 
   const today = localDateKey(new Date());
   const chinOff = today >= CHINUP_PLAN_START && !chinupPlan(today);
-  const rows = ACTIVE_EXERCISES.map(ex => {
+  const rows = ACTIVE_EXERCISES.filter(ex => !(ex.drill && squatRetired(today))).map(ex => {
     const done = todaySetsFor(ex.key);
     const target = getTarget(ex.key);
     const rest = restRemaining(ex.key);
     if (target) { totalTarget += target.sets; totalDone += Math.min(done, target.sets); }
     const status = ex.key === 'chinup' && chinOff ? 'off'
+      : ex.drill && !target ? (squatPlan(today).stage === 'done' ? 'done' : 'off')
       : target && done >= target.sets ? 'done' : (rest > 0 ? 'rest' : 'ready');
+    if (ex.drill) return { ex, done, target, rest, status };
     if (ex.key === 'chinup' && target && state.chinup.variant === 'Band-Assisted') {
       const { pending = null, offer = null, maxed = null } = bandBump();
       return { ex, done, target, rest, status, pending, offer, maxed };
@@ -3363,7 +3541,8 @@ function renderCards() {
         <span class="ex-row-check">✓</span>
       </button>` : '';
 
-  const rowHtml = ({ ex, done, target, rest, status, pending, offer, maxed }) => {
+  const rowHtml = r => r.ex.drill ? squatRowHtml(r, today) : exRowHtml(r);
+  const exRowHtml = ({ ex, done, target, rest, status, pending, offer, maxed }) => {
     const v = variantLabel(ex.key, state[ex.key]);
     if (status === 'off') {
       return `<button class="ex-row done" data-key="${ex.key}" onclick="openLogSheet('${ex.key}')">
@@ -3406,7 +3585,7 @@ function renderCards() {
   container.innerHTML =
     (upNext.length || testHtml ? `<div class="section-lbl ex-group-lbl">Up next</div>${testHtml}${upNext.map(rowHtml).join('')}` : '') +
     (done.length || testDoneHtml ? `<div class="section-lbl ex-group-lbl">Done</div>${testDoneHtml}${done.map(rowHtml).join('')}` : '') +
-    (off.length ? `<div class="section-lbl ex-group-lbl">Rest day</div>${off.map(rowHtml).join('')}` : '');
+    (off.length ? `<div class="section-lbl ex-group-lbl">${off.some(r => r.ex.drill) ? 'Not today' : 'Rest day'}</div>${off.map(rowHtml).join('')}` : '');
 
   const setsToday = rows.reduce((n, r) => n + r.done, 0);
   document.getElementById('logSummaryNum').innerHTML = totalTarget
@@ -3419,10 +3598,59 @@ function renderCards() {
   renderToday();
 }
 
+// The squat drill's row on the Easy Strength page: today's planned load and box, the rating once the
+// sets are done, the next session once rated, and the hand-over to Heavy at the goal
+function squatRowHtml({ ex, done, target, status }, today) {
+  const p = squatPlan(today), toRate = squatToRate(today), rated = squatRatings()[today];
+  const open = `onclick="openLogSheet('${ex.key}')" data-key="${ex.key}"`;
+  const dot = `<span class="ex-dot" style="background:${ex.color}"></span>`;
+  if (p.stage === 'done') {
+    return `<button class="ex-row done" ${open}>${dot}
+        <span class="ex-row-main"><span class="ex-row-name">${ex.label}</span></span>
+        <span class="ex-row-sub">${fmtKg(SQUAT.goalKg)} kg to full depth ✓ <span class="ex-row-up">Switch Heavy to back squat</span></span>
+        <span class="ex-row-check">✓</span>
+      </button>`;
+  }
+  if (status === 'off') {
+    return `<button class="ex-row done" ${open}>${dot}
+        <span class="ex-row-main"><span class="ex-row-name">${ex.label}</span></span>
+        <span class="ex-row-sub">Gym day${done ? ` · ${done} extra set${done !== 1 ? 's' : ''}` : ''} · ${h(nextSquatDay(today))} next</span>
+      </button>`;
+  }
+  const chip = toRate ? '<span class="bump-chip">Rate</span>' : '';
+  if (status === 'done') {
+    const next = rated ? ` · ${rated === 'clean' ? 'Clean' : 'Grind'} → ${h(squatNextLabel(today))}`
+      : ` · <span class="ex-row-up">Clean or grind?</span>`;
+    return `<button class="ex-row done" ${open}>${dot}
+        <span class="ex-row-main"><span class="ex-row-name">${ex.label}</span></span>
+        <span class="ex-row-sub">${h(fmtSquatPlan(p))} · ${done} sets${next}</span>
+        ${chip}<span class="ex-row-check">✓</span>
+      </button>`;
+  }
+  const sub = `${h(fmtSquatPlan(p))} · ${fmtTarget(target)}${toRate ? ` <span class="ex-row-up">· rate ${fmtDow(toRate)}?</span>` : ''}`;
+  const stateHtml = '<span class="ex-row-state ready">Ready</span>';
+  return `<button class="ex-row" ${open}>
+      ${ringHtml(done, target.sets)}
+      <span class="ex-row-main"><span class="ex-row-name">${ex.label}</span><span class="ex-row-sub">${sub}</span></span>
+      ${chip ? `<span class="ex-row-states">${stateHtml}${chip}</span>` : stateHtml}
+      <span class="ex-row-chev">›</span>
+    </button>`;
+}
+
+// The next session after today's rating: 'box 46 cm', '9 kg', 'stage 2: 8 kg bar · box 46 cm' or the goal
+function squatNextLabel(today) {
+  const p = squatPlan(today), n = squatPlan(addDaysKey(today, 1));
+  if (n.stage === 'done') return `${fmtKg(SQUAT.goalKg)} kg goal ✓`;
+  if (n.stage !== p.stage) return `${SQUAT_STAGE_LABEL[n.stage].toLowerCase()}, ${fmtSquatPlan(n)}`;
+  if (n.kg !== p.kg) return `${fmtKg(n.kg)} kg`;
+  return n.box !== p.box ? `box ${fmtCm(n.box)}` : `same again, box ${fmtCm(n.box)}`;
+}
+
 // ─── PERSONAL BESTS ───────────────────────────────────────────────────────────
 // Bests on one exercise + track (see entryTrack) from days before `before`: the most reps in a set and
 // the most total reps in a day. Null with no history, so a first day on a track quietly sets the baseline.
 function variantBests(key, track, before) {
+  if (key === 'squat') return null; // the drill is a fixed 2 × 5: no rep or volume PRs
   let bestSet = 0;
   const days = {};
   logs.forEach(l => {
@@ -3594,6 +3822,7 @@ function closeLogSheet() {
   if (key === 'chinup') { usePlannedChinup(); renderCards(); }
   // A one-off height goes back to the planned one
   if (key === 'pushup' && state.pushup.height !== currentRingHeight()) { useCurrentRingHeight(); renderCards(); }
+  if (key === 'squat') { useSquatPlan(); renderCards(); }
 }
 
 // The unassisted test: one max set of Full chin-ups, 0 allowed. Opens on the last test's reps.
@@ -3686,6 +3915,8 @@ function renderLogSheet() {
   } else if (key === 'chinup' && !target) {
     targetEl.classList.remove('bump');
     targetEl.innerHTML = `<span class="grow">Rest day · <b>${h(nextChinupDay(today))}</b> next</span>`;
+  } else if (ex.drill) {
+    renderSquatTarget(targetEl, today, done);
   } else renderTargetRow(targetEl, {
     target, pending: upcomingTarget(trackKey(key), target), isDone: target && done >= target.sets,
     streak: target && targetStreak(key, target), need: bumpNeed(key), cap: exerciseCap(key),
@@ -3704,8 +3935,9 @@ function renderLogSheet() {
     `<button class="pill band-pill${s.band === b.name ? ' active' : ''}" onclick="setBand('${esc(b.name)}')">${b.bands.map(n => `<span class="dot" style="background:${BAND_COLOR[n]}"></span>`).join('')}${h(b.name)}</button>`
   ).join('');
   const heightEl = document.getElementById('sheetHeight');
-  heightEl.hidden = !isRings(key, s);
-  if (!heightEl.hidden) {
+  heightEl.hidden = !isRings(key, s) && !ex.drill;
+  renderSquatControls(ex.drill ? s : null);
+  if (!heightEl.hidden && !ex.drill) {
     heightEl.innerHTML = `<span class="grow">Ring height</span>
       <button onclick="stepRingHeight(-1)" aria-label="Lower the rings"${s.height <= RING_MIN_CM ? ' disabled' : ''}>−</button>
       <b>${fmtCm(s.height)}</b>
@@ -3719,6 +3951,55 @@ function renderLogSheet() {
   document.getElementById('sheetQuick').innerHTML = [0, 1, 2, 3, 4].map(i => start + i).map(n =>
     `<button class="${n === reps ? 'active' : ''}" onclick="setReps(${n})">${n}</button>`
   ).join('');
+}
+
+// Squat drill target row: the stage and today's plan, then Clean / Grind once the sets are done,
+// then the next session (with Change to re-rate). An unrated earlier session asks first.
+function renderSquatTarget(el, today, done) {
+  const p = squatPlan(today), toRate = squatToRate(today), rated = squatRatings()[today];
+  const depth = squatDepthOn(today);
+  el.classList.toggle('bump', !!toRate || p.stage === 'done');
+  if (p.stage === 'done') {
+    el.innerHTML = `<span class="grow">${fmtKg(SQUAT.goalKg)} kg to full depth ✓ Time for <b>normal back squats in Heavy</b>: use its box squat → back squat swap. This drill retires ${fmtDow(addDaysKey(p.doneOn, SQUAT.retireDays + 1))}.</span>`;
+    return;
+  }
+  if (toRate) {
+    const when = toRate === today ? "today's" : `${fmtDow(toRate)}'s`;
+    el.innerHTML = `<span class="grow">How was ${when} 2 × 5? <b>Clean</b>: heels down, smooth, no grind</span>
+      <button onclick="rateSquat('${toRate}','grind')">Grind</button><button class="primary" onclick="rateSquat('${toRate}','clean')">Clean</button>`;
+    return;
+  }
+  if (rated && done >= SQUAT.target.sets) {
+    el.innerHTML = `<span class="grow">${rated === 'clean' ? 'Clean' : 'Grind'} ✓ Next time <b>${h(squatNextLabel(today))}</b></span>
+      <button onclick="rateSquat('${today}',null)">Change</button>`;
+    return;
+  }
+  if (isGymDay(today)) {
+    el.innerHTML = `<span class="grow">Gym day · <b>${h(nextSquatDay(today))}</b> next · plan ${h(fmtSquatPlan(p))}</span>`;
+    return;
+  }
+  const progress = p.stage === 1 && depth != null && p.box <= depth ? ` · ${p.atDepth} of ${SQUAT.cleanAtDepth} clean at full depth` : '';
+  el.innerHTML = `<span class="grow">${SQUAT_STAGE_LABEL[p.stage]} · <b>${fmtTarget(SQUAT.target)}</b> at <b>${p.stage === 3 ? `${fmtKg(p.kg)} kg · ` : ''}box ${fmtCm(p.box)}</b>${progress}</span>`;
+}
+
+// Squat drill steppers: box height (cm), the bar's load (kg), and the measured full-depth height.
+// `s` is the sheet state, or null to hide them for other exercises.
+function renderSquatControls(s) {
+  const boxEl = document.getElementById('sheetHeight'), loadEl = document.getElementById('sheetLoad'), depthEl = document.getElementById('sheetDepth');
+  loadEl.hidden = !s || s.variant !== 'Bar';
+  depthEl.hidden = !s;
+  if (!s) return;
+  boxEl.innerHTML = `<span class="grow">Box</span>
+    <button onclick="stepSquat('box',-1)" aria-label="Box 1 cm lower"${s.box <= SQUAT.minCm ? ' disabled' : ''}>−</button>
+    <b>${fmtCm(s.box)}</b>
+    <button onclick="stepSquat('box',1)" aria-label="Box 1 cm higher"${s.box >= SQUAT.maxCm ? ' disabled' : ''}>+</button>`;
+  if (!loadEl.hidden) loadEl.innerHTML = `<span class="grow">Load, incl. the ${SQUAT.barKg} kg bar</span>
+    <button onclick="stepSquat('kg',-1)" aria-label="1 kg lighter"${s.kg <= SQUAT.barKg ? ' disabled' : ''}>−</button>
+    <b>${fmtKg(s.kg)} kg</b>
+    <button onclick="stepSquat('kg',1)" aria-label="1 kg heavier"${s.kg >= SQUAT.maxKg ? ' disabled' : ''}>+</button>`;
+  const depth = squatDepthOn();
+  depthEl.innerHTML = `<span class="grow">Full depth ${depth != null ? `<b>${fmtCm(depth)}</b>` : 'not set'}<br><small>Hip crease just below the top of the knee, side-on</small></span>`
+    + (depth !== s.box ? `<button onclick="setSquatDepth()">${depth != null ? 'Change to' : 'Set'} ${fmtCm(s.box)}</button>` : '');
 }
 
 // `streak` and `need` are counts keyed by unit (e.g. { day: 7, session: 5 }); the streak has held
@@ -3779,6 +4060,8 @@ function setVariant(key, variant) {
     state.pushup.height = currentRingHeight();
     state.pushup.reps = String(defaultReps(key));
   }
+  // Squat drill: the bar starts at its own weight; a broomstick has none
+  if (key === 'squat') state.squat.kg = variant === 'Bar' ? (state.squat.kg ?? SQUAT.barKg) : null;
   renderCards();
 }
 
@@ -3826,6 +4109,7 @@ async function logExercise(key) {
   log[key] = { variant: s.variant, sets: num(s.sets) || 1, reps: reps };
   if (key === 'chinup') log.chinup.band = s.variant === 'Band-Assisted' ? s.band : '';
   log.pushup.height = isRings(key, s) ? s.height : null;
+  if (key === 'squat') Object.assign(log.squat, { box: s.box, kg: s.variant === 'Bar' ? s.kg : null });
   const win = prWins(key, entryTrack(key, log[key]), reps, log[key].sets);
 
   markPending(log);
@@ -3879,6 +4163,7 @@ function editLogSet(id) {
   state[key].reps = String(d.reps);
   if (key === 'chinup' && log.chinup.band) state.chinup.band = log.chinup.band;
   if (key === 'pushup' && log.pushup.height != null) state.pushup.height = log.pushup.height;
+  if (key === 'squat') Object.assign(state.squat, { box: d.box ?? state.squat.box, kg: d.kg });
   renderLogSheet();
 }
 
@@ -3898,6 +4183,7 @@ function updateLogSet() {
   log[key] = { ...log[key], variant: s.variant, reps: num(s.reps) };
   if (key === 'chinup') log.chinup.band = s.variant === 'Band-Assisted' ? s.band : '';
   if (key === 'pushup') log.pushup.height = isRings(key, s) ? s.height : null;
+  if (key === 'squat') Object.assign(log.squat, { box: s.box, kg: s.variant === 'Bar' ? s.kg : null });
   endLogEdit();
   const changed = JSON.stringify(before[key]) !== JSON.stringify(log[key]) || before.chinup.band !== log.chinup.band
     || before.pushup.height !== log.pushup.height;
@@ -3977,6 +4263,7 @@ function tierFor(score) {
 // Best single set for `ex` in the rank window, scored against RANK_STANDARDS
 function exerciseScore(ex) {
   const std = RANK_STANDARDS[ex.key];
+  if (!std) return null; // the squat drill isn't ranked
   const from = localDateKey(addDays(new Date(), -(RANK_WINDOW_DAYS - 1)));
   let best = null;
   logs.forEach(l => {
@@ -4017,7 +4304,7 @@ function rankScale(score, tier) {
 
 function renderRankCard() {
   const el = document.getElementById('rankCard');
-  const scores = ACTIVE_EXERCISES.map(ex => ({ ex, s: exerciseScore(ex) }));
+  const scores = ACTIVE_EXERCISES.filter(ex => !ex.drill).map(ex => ({ ex, s: exerciseScore(ex) }));
   const ranked = scores.filter(x => x.s);
   if (!ranked.length) {
     el.innerHTML = `<div class="rank-card"><div class="focus-lbl">Athleticism</div><div class="rank-empty">Log a set to get ranked</div></div>`;
@@ -4154,6 +4441,8 @@ function dailySessions(ex, from, to) {
       byDate[d].variant = sessionLabel(ex, l[ex.key]); // use most recent variant for label
       // Ring push-ups: the lowest (hardest) height used that day
       if (isRings(ex.key, l[ex.key]) && l[ex.key].height) byDate[d].height = Math.min(byDate[d].height ?? Infinity, l[ex.key].height);
+      // Squat drill: the lowest box that day, on the same height line
+      if (ex.key === 'squat' && l.squat.box) byDate[d].height = Math.min(byDate[d].height ?? Infinity, l.squat.box);
     });
   return byDate;
 }
@@ -4286,7 +4575,7 @@ function renderFocus() {
   const lastIdx = pts.length - 1 - [...pts].reverse().findIndex(Boolean);
   const dense = pts.length > 45;
   const fixedYWidth = scale => { scale.width = 28; };
-  // Ring push-ups: a stepped line of the day's ring height on a right-hand cm axis (falling is progress)
+  // Ring push-ups and the squat drill: a stepped line of the day's ring or box height on a right-hand cm axis (falling is progress)
   const showHeight = pts.some(p => p?.height);
   const heightAxis = { position: 'right', afterFit: scale => { scale.width = 38; }, grid: { display: false }, border: { display: false } };
   const tooltip = {
@@ -4341,7 +4630,7 @@ function renderFocus() {
           callbacks: {
             label: item => {
               const p = pts[item.dataIndex];
-              if (item.datasetIndex === 1) return `Rings at ${fmtCm(p.height)}`;
+              if (item.datasetIndex === 1) return `${ex.key === 'squat' ? 'Box' : 'Rings'} at ${fmtCm(p.height)}`;
               return `${fmtScheme(p)} · ${p.total} total · ${p.variant}`;
             },
           },
