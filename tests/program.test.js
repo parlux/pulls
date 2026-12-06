@@ -55,18 +55,20 @@ reset(); session('2026-01-05', [['bench', five(97, 6)]]);
 check('97 + 1 = 98 kg is still loadable', target('bench').weightKg === 98 && target('bench').loadable === true);
 reset(); session('2026-01-05', [['bench', five(98, 12, { dj: true })]]);
 check('100 kg cannot be loaded: nearest is 98', target('bench').weightKg === 100 && !target('bench').loadable && target('bench').nearestKg === 98);
-// ── Box squat height: climb to 65 kg, then lower the box 2 cm and drop 10% ──
+// ── Box squat height: climb until e1RM reaches 65 kg, then lower the box 2 cm and drop 10% ──
 const boxAt = (cm, sets) => sets.map(x => ({ ...x, box: cm }));
 reset(); session('2026-01-05', [['box-squat', five(34, 6)]]);
 check('box squat without a recorded height counts as 64 cm', target('box-squat').boxHeightCm === 64 && target('box-squat').weightKg === 35 && !target('box-squat').lowered);
-reset(); session('2026-01-05', [['box-squat', boxAt(64, five(64, 6))]]);
-check('box squat 64 kg at 64 cm → 65 kg, same box', target('box-squat').weightKg === 65 && target('box-squat').boxHeightCm === 64);
-reset(); session('2026-01-05', [['box-squat', boxAt(64, five(65, 6))]]);
-check('65 kg done at 64 cm → box 62 cm at 58 kg (65 − 10%, rounded down)', target('box-squat').boxHeightCm === 62 && target('box-squat').weightKg === 58 && target('box-squat').lowered);
-reset(); session('2026-01-05', [['box-squat', boxAt(62, five(58, 6))]]);
-check('then climbs again at the new height: 59 kg at 62 cm', target('box-squat').weightKg === 59 && target('box-squat').boxHeightCm === 62);
-reset(); session('2026-01-05', [['box-squat', boxAt(64, five(65, 4))]]);
-check('a failed session at 65 resets as usual and keeps the box', target('box-squat').weightKg === 58 && target('box-squat').boxHeightCm === 64 && !target('box-squat').lowered);
+reset(); session('2026-01-05', [['box-squat', boxAt(64, five(54, 6))]]);
+check('54 kg × 6 (e1RM 64.8) at 64 cm → 55 kg, same box', target('box-squat').weightKg === 55 && target('box-squat').boxHeightCm === 64 && !target('box-squat').lowered);
+reset(); session('2026-01-05', [['box-squat', boxAt(64, five(55, 6))]]);
+check('55 kg × 6 (e1RM 66) at 64 cm → box 62 cm at 49 kg (55 − 10%, rounded down)', target('box-squat').boxHeightCm === 62 && target('box-squat').weightKg === 49 && target('box-squat').lowered);
+reset(); session('2026-01-05', [['box-squat', boxAt(62, five(49, 6))]]);
+check('then climbs again at the new height: 50 kg at 62 cm', target('box-squat').weightKg === 50 && target('box-squat').boxHeightCm === 62);
+reset(); session('2026-01-05', [['box-squat', boxAt(64, five(52, 5))]]);
+check('a 5 on the last set counts too: 52 × 5 is e1RM 60.7, so no drop', !target('box-squat').lowered);
+reset(); session('2026-01-05', [['box-squat', boxAt(64, five(58, 4))]]);
+check('a failed session resets as usual and keeps the box, whatever its e1RM', target('box-squat').weightKg === 52 && target('box-squat').boxHeightCm === 64 && !target('box-squat').lowered);
 
 // ── 6–8 lifts ──
 reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Purple' }, { r: 8, band: 'Purple' }]]]);

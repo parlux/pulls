@@ -1684,8 +1684,9 @@ const HEAVY_PROGRAM = {
     'seated-press':   { family: 'press',    label: 'Seated press',   sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper', alt: 'standing-press' },
     'standing-press': { family: 'press',    label: 'Standing press', sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper', alt: 'seated-press' },
     'box-squat':      { family: 'squat',    label: 'Box squat',      sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'squat', alt: 'back-squat',
-                        // Climb to goalKg at a box height, then lower the box stepCm and drop the weight dropPct, and climb again
-                        box: { startCm: 64, stepCm: 2, goalKg: 65, dropPct: 0.10 } },
+                        // Climb until a session's best e1RM reaches goalE1rmKg at a box height, then lower the box stepCm,
+                        // drop the weight dropPct, and climb again
+                        box: { startCm: 64, stepCm: 2, goalE1rmKg: 65, dropPct: 0.10 } },
     'back-squat':     { family: 'squat',    label: 'Back squat',     sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'squat', alt: 'box-squat' },
     'deadlift':       { family: 'deadlift', label: 'Deadlift',       sets: ['5+'],       incKg: 2, doubleOn10: false, warmup: 'deadlift' },
     'chin-up':        { family: 'chin',     label: 'Chin-ups',       sets: ['6-8', '6-8'], progress: 'band' },
@@ -1781,12 +1782,13 @@ function nextTarget(ex, history, P = HP) {
   const o = outcome(ex, last.sets);
   if (lift.incKg) {
     let w = nextWeight(ex, o, P);
-    // Box squats: a successful session at the goal weight lowers the box and drops the weight (sets without a
-    // recorded height count as the starting height)
+    // Box squats: a successful session whose best e1RM reaches the goal lowers the box and drops the weight
+    // (sets without a recorded height count as the starting height)
     let boxHeightCm = null, lowered = false;
     if (lift.box) {
       boxHeightCm = o.boxHeightCm ?? lift.box.startCm;
-      if (o.kind === 'success' && o.weightKg >= lift.box.goalKg) {
+      const bestE1rm = Math.max(0, ...workSets(last.sets, ex).map(s => e1rm(s.weightKg, s.reps) ?? 0));
+      if (o.kind === 'success' && bestE1rm >= lift.box.goalE1rmKg) {
         boxHeightCm -= lift.box.stepCm;
         w = Math.max(P.barKg, Math.floor(o.weightKg * (1 - lift.box.dropPct)));
         lowered = true;
@@ -2507,7 +2509,7 @@ function hsResult(blk) {
   if (lift.incKg) {
     const amrap = work.find(x => x.kind === 'amrap');
     const next = t.loadable === false ? t.nearestKg : t.weightKg;
-    const line = t.lowered ? `Goal hit! Next: box <b>${t.boxHeightCm} cm</b> at <b>${fmtKg(next)} kg</b>`
+    const line = t.lowered ? `e1RM goal hit! Next: box <b>${t.boxHeightCm} cm</b> at <b>${fmtKg(next)} kg</b>`
       : o.kind === 'success' ? `Next ${lift.label.toLowerCase()}: <b>${fmtKg(next)} kg</b> (+${fmtKg(next - o.weightKg)})`
       : `Reset: <b>${fmtKg(next)} kg</b> next time`;
     return { kind: o.kind, line, amrap, double: o.doubleOffered ? o.double : null };

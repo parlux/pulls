@@ -8,7 +8,7 @@ const A = '10000000-0000-4000-8000-000000000001', B = '10000000-0000-4000-8000-0
 const tables = {
   heavy_sessions: [sess(A, '2026-11-02', 'Day A/C'), sess(B, '2026-11-04', 'Day B')],
   heavy_sets: [
-    set(A, '2026-11-02', 'box-squat', 'work', 50, 5), set(A, '2026-11-02', 'box-squat', 'work', 50, 5), set(A, '2026-11-02', 'box-squat', 'amrap', 50, 9),
+    set(A, '2026-11-02', 'box-squat', 'work', 40, 5), set(A, '2026-11-02', 'box-squat', 'work', 40, 5), set(A, '2026-11-02', 'box-squat', 'amrap', 40, 9),
     set(A, '2026-11-02', 'seated-press', 'work', 25, 5), set(A, '2026-11-02', 'seated-press', 'work', 25, 5), set(A, '2026-11-02', 'seated-press', 'amrap', 25, 7),
     set(A, '2026-11-02', 'chin-up', 'work', null, 6), set(A, '2026-11-02', 'chin-up', 'work', null, 6),
     set(B, '2026-11-04', 'deadlift', 'warmup', 30, 5), set(B, '2026-11-04', 'deadlift', 'amrap', 60, 7),
@@ -25,7 +25,7 @@ const tables = {
   const text = await heavyPlan(app.page);
   check('next is a squat day (after S, D comes S)', await app.page.evaluate(() => heavyCardInfo().day === 'Squat day'), text);
   check('upper lift alternates to seated press at 26 kg (+1)', /Seated press 26 kg/.test(text), text);
-  check('box squat 51 kg (+1)', /Box squat 51 kg/.test(text), text);
+  check('box squat 41 kg (+1)', /Box squat 41 kg/.test(text), text);
   let l = await lifts();
   const chin = l.find(x => /chin/i.test(x.label));
   check('chin-ups have no band yet (none recorded)', chin && !chin.band && chin.needsStart, JSON.stringify(chin));

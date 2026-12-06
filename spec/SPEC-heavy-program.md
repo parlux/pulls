@@ -62,7 +62,7 @@ Why: the book's sample (bar ×10, ~43% ×5 ×2, ~71% ×5, ~87% ×3) is for a muc
 Box squats are tracked by box height as well as weight (`HEAVY_PROGRAM.lifts['box-squat'].box`):
 
 - Start at **64 cm**. At a height, the usual rules apply: +1 kg after a successful session, reset after a miss (the box stays).
-- A successful session at the **goal weight (65 kg)** lowers the box **2 cm** and drops the weight **10%** (rounded down to a whole kg): 65 kg at 64 cm → 58 kg at 62 cm. Then it climbs again.
+- A successful session whose best **e1RM reaches 65 kg** (Epley, best of the work sets, the AMRAP usually) lowers the box **2 cm** and drops the weight **10%** (rounded down to a whole kg): 55 kg × 5, 5, 6 at 64 cm (e1RM 66) → 49 kg at 62 cm. Then it climbs again. A failed session never lowers the box. (Changed 2026-12-06 from a 65 kg working weight: e1RM credits big AMRAPs, so the box comes down sooner.)
 - The height can be changed on any set in the session; it carries to the rest of the lift. Sets with no recorded height (e.g. from Hevy) count as 64 cm.
 - Why 2 cm / 10%: about 7 sessions (3–4 weeks) per step, about 0.6 cm of depth a week. 20% was tried on paper and would have meant re-climbing weights already lifted.
 
