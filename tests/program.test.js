@@ -131,4 +131,11 @@ const prs2 = P.liftPRs('bench', [...sets, { id: 'x', sessionId: 's9', date: '202
   { id: 'y', sessionId: 's9', date: '2026-02-08', exercise: 'bench', position: 0, kind: 'warmup', weightKg: 40, reps: 3 }]);
 check('liftPRs: 32 × 8 = 40.5 beats 38 (+2.5); warm-ups ignored', prs2.x?.e1rm?.value === 40.5 && prs2.x.e1rm.prev === 38 && !prs2.x.weight && !prs2.y, JSON.stringify(prs2));
 
+// prTarget: best so far is 38 (bench, Feb 2); 32 kg needs 6 reps (38.4), 35 kg needs 3 (38.5); 27 kg would need 13+, past the cap
+const t32 = P.prTarget('bench', sets, 32, 'today'), t35 = P.prTarget('bench', sets, 35, 'today');
+check('prTarget: 32 kg → 6 reps to beat 38; 35 kg → 3', t32?.reps === 6 && t32.best === 38 && t35?.reps === 3, JSON.stringify([t32, t35]));
+check('prTarget: none when it needs more than 12 reps', P.prTarget('bench', sets, 27, 'today') === null);
+check('prTarget: none in the first session of a lift', P.prTarget('bench', sets.filter(x => x.sessionId === sets[0].sessionId).map(x => ({ ...x })), 40, sets[0].sessionId) === null);
+check('prTarget: none for an unknown lift', P.prTarget('deadlift-x', sets, 40, 'today') === null);
+
 done();

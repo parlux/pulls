@@ -200,6 +200,9 @@
   .hs-grid button { min-height: 42px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--text);
     font: 600 16px var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer; }
   .hs-grid button.low { color: var(--muted); }
+  .hs-grid button.pr { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+  .hs-pr-target { font-size: 13px; color: var(--muted); text-align: center; }
+  .hs-pr-target b { color: var(--accent); }
   .hs-grid button.active { border-color: var(--accent); background: var(--accent); color: var(--bg); }
   .hs-grid button.more { grid-column: span 1; font-size: 13px; }
   .hs-result { font-size: 15px; text-align: center; }
@@ -1882,6 +1885,16 @@ function liftPRs(ex, sets) {
   });
   return out;
 }
+
+// Fewest reps at kg whose e1RM beats every earlier work or last set of the lift: { reps, best }.
+// None when the lift has no earlier session (nothing to beat yet) or it would take more than 12 reps (the e1RM cap).
+function prTarget(ex, sets, kg, sessionId) {
+  const list = sets.filter(s => s.exercise === ex && (s.kind === 'work' || s.kind === 'amrap') && e1rm(s.weightKg, s.reps) != null);
+  if (!(kg > 0) || !list.some(s => s.sessionId !== sessionId)) return null;
+  const best = Math.max(...list.map(s => e1rm(s.weightKg, s.reps)));
+  for (let r = 1; r <= 12; r++) if (e1rm(kg, r) > best) return { reps: r, best };
+  return null;
+}
 // ─── END HEAVY PROGRAM ────────────────────────────────────────────────────────
 
 // ─── HEAVY ON TODAY ──────────────────────────────────────────────────────────
@@ -2608,9 +2621,11 @@ function hsPanelHtml(plan, cur, blk) {
   const unit = prop === 'seconds' ? 's' : v === 1 ? 'rep' : 'reps';
   if (slot.kind === 'amrap') {
     const nums = Array.from({ length: HS_GRID_MAX }, (_, i) => i + 1);
-    const grid = nums.map(n => `<button class="${n === v ? 'active' : ''}${n < 5 ? ' low' : ''}" onclick="hsSetDraft('reps', ${n})">${n}</button>`).join('')
+    const tgt = barbell ? prTarget(slot.exercise, heavySets, d.weightKg, activeHeavySession()?.id) : null;
+    const grid = nums.map(n => `<button class="${n === v ? 'active' : ''}${n < 5 ? ' low' : ''}${tgt && n === tgt.reps ? ' pr' : ''}" onclick="hsSetDraft('reps', ${n})">${n}</button>`).join('')
       + `<button class="more${v > HS_GRID_MAX ? ' active' : ''}" onclick="hsSetDraft('reps', ${Math.max(v, HS_GRID_MAX) + 1})">${v > HS_GRID_MAX ? v : `${HS_GRID_MAX}+`}</button>`;
-    return `${head}${load}<div class="hs-grid">${grid}</div>
+    const tgtLine = tgt ? `<div class="hs-pr-target">New e1RM best at <b>${tgt.reps} ${tgt.reps === 1 ? 'rep' : 'reps'}</b> · best ${fmtKg(tgt.best)} kg</div>` : '';
+    return `${head}${load}${tgtLine}<div class="hs-grid">${grid}</div>
       <button class="card-log-btn hs-log" id="hsLogBtn" onclick="hsLog()">DONE · ${v} ${unit.toUpperCase()}</button>`;
   }
   return `${head}${load}

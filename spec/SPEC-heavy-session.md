@@ -30,7 +30,7 @@ A **Heavy** card at the top of the current Today page: "Day: Seated press 14 · 
 **Log button:** one big button.
 - **Fixed-rep sets** (warm-ups, the first two work sets): "Done · 5 reps". A −/+ stepper sits beside it for when I fall short.
 - **Rep-range sets** (chin-ups and rows, 6–8 to failure): a rep picker.
-- **AMRAP sets:** a rep grid (1–20+). Logging shows the result:
+- **AMRAP sets:** a rep grid (1–20+). On barbell lifts, the fewest reps that would beat the lift's best e1RM at today's weight is outlined on the grid, with "New e1RM best at 6 reps · best 30.8 kg" above it. Hidden in a lift's first session and when it would take more than 12 reps (the e1RM cap), e.g. after a reset. Added 2026-12-06. Logging shows the result:
   - "Next box squat: 35 kg (+1)", or "Reset: 36 kg", or
   - on 10+ reps, the **double jump** toggle with the program's default.
 

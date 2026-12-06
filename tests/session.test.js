@@ -139,6 +139,9 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await tapLog(p2, 1);
   check('a second 26 kg set is no new best: line gone', !(await p2.$('.hs-pr-now')) && (await p2.$$('.hs-set .pr-chip')).length === 1);
   check('AMRAP shows a rep grid', await p2.isVisible('.hs-grid'));
+  t = await text(p2, '.hs-panel');
+  check('AMRAP at 26 kg: e1RM best at 6 reps (beats 30.8), 6 marked on the grid',
+    /New e1RM best at 6 reps · best 30\.8 kg/.test(t) && (await p2.$$eval('.hs-grid button.pr', b => b.map(x => x.textContent))).join() === '6', t);
   await p2.click('.hs-grid button:nth-child(10)');
   await shot(p2, '5-amrap-grid');
   await tapLog(p2, 1);
