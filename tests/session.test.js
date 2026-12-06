@@ -8,7 +8,7 @@ const A = '10000000-0000-4000-8000-000000000001', B = '10000000-0000-4000-8000-0
 const tables = () => ({
   heavy_sessions: [sess(A, '2026-11-02'), sess(B, '2026-11-04')],
   heavy_sets: [
-    set(A, '2026-11-02', 'box-squat', 'work', 50, 5), set(A, '2026-11-02', 'box-squat', 'work', 50, 5), set(A, '2026-11-02', 'box-squat', 'amrap', 50, 9),
+    set(A, '2026-11-02', 'box-squat', 'work', 40, 5), set(A, '2026-11-02', 'box-squat', 'work', 40, 5), set(A, '2026-11-02', 'box-squat', 'amrap', 40, 9),
     set(A, '2026-11-02', 'seated-press', 'work', 25, 5), set(A, '2026-11-02', 'seated-press', 'work', 25, 5), set(A, '2026-11-02', 'seated-press', 'amrap', 25, 7),
     set(A, '2026-11-02', 'chin-up', 'work', null, 6), set(A, '2026-11-02', 'chin-up', 'work', null, 6),
     set(B, '2026-11-04', 'deadlift', 'warmup', 30, 5), set(B, '2026-11-04', 'deadlift', 'amrap', 60, 7),
@@ -177,9 +177,9 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await p2.click('.hs-grid button:nth-child(11)');
   await tapLog(p2, 1);
   t = await text(p2, '.hs-panel');
-  check('box squat 51 × 11: new best e1RM 69.7 kg (+4.7); 51 kg was already a best on the first set', /New best e1RM: 69\.7 kg \(\+4\.7\)/.test(t) && !/Heaviest/.test(t), t);
+  check('box squat 41 × 11: new best e1RM 56 kg (+4); 41 kg was already a best on the first set', /New best e1RM: 56 kg \(\+4\)/.test(t) && !/Heaviest/.test(t), t);
   await shot(p2, '12-pr');
-  check('box squat 51 × 11 → next 53 (+2), double jump on by default for squats', /Next box squat: 53 kg \(\+2\)/.test(t) && await p2.isChecked('.hs-double input'), t);
+  check('box squat 41 × 11 → next 43 (+2), double jump on by default for squats', /Next box squat: 43 kg \(\+2\)/.test(t) && await p2.isChecked('.hs-double input'), t);
   // Chin-ups: band pick then 2 sets of 8 → lighter band next time
   await p2.click('.hs-panel .card-log-btn');
   await p2.click('.hs-bands .pill:text-is("Purple")');
@@ -188,13 +188,13 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('chin-ups 2×8 on Purple → Orange next time', /All sets done/i.test(t) && /Orange \(lighter band\)/.test(t), t);
   await p2.click('.hs-panel .card-log-btn'); // Finish ›
   t = await text(p2, '.hs-summary');
-  check('summary lists the new bests per lift', /New best e1RM: 34\.7 kg \(\+3\.9\) · Heaviest yet 26 kg \(\+1\)/.test(t) && /New best e1RM: 69\.7 kg \(\+4\.7\)/.test(t)
+  check('summary lists the new bests per lift', /New best e1RM: 34\.7 kg \(\+3\.9\) · Heaviest yet 26 kg \(\+1\)/.test(t) && /New best e1RM: 56 kg \(\+4\)/.test(t)
     && (t.match(/New best/g) || []).length === 2, t);
   await shot(p2, '13-summary-prs');
   await p2.click('.hs-panel .card-log-btn'); // FINISH SESSION
   t = await text(p2, '.today-row[data-program=heavy]');
-  check('Today: heavy done, with the next session (bench 46, box squat 53; S D S → S)', /Done today/i.test(t)
-    && await p2.evaluate(() => heavyCardInfo().day === 'Squat day') && /Bench 46 kg · Box squat 53 kg/.test(await heavyPlan(p2)), t + ' / ' + await heavyPlan(p2));
+  check('Today: heavy done, with the next session (bench 46, box squat 43; S D S → S)', /Done today/i.test(t)
+    && await p2.evaluate(() => heavyCardInfo().day === 'Squat day') && /Bench 46 kg · Box squat 43 kg/.test(await heavyPlan(p2)), t + ' / ' + await heavyPlan(p2));
   check('heavy row shows as done', await p2.$eval('.today-row[data-program=heavy]', el => el.classList.contains('done')));
 
   // A failed AMRAP shows the reset
@@ -204,7 +204,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await p2.click('.hs-set.amrap.ok').catch(() => {});
   await p2.evaluate(() => { const s = heavySets.find(x => x.exercise === 'box-squat' && x.kind === 'amrap' && x.sessionId === activeHeavySession().id); saveHeavySets([{ ...s, reps: 3 }]); renderHeavySession(); });
   t = await text(p2, '.hs-panel');
-  check('under 5 reps → reset shown (51 × 0.9 → 44)', /Reset: 44 kg next time/.test(t), t);
+  check('under 5 reps → reset shown (41 × 0.9 → 36)', /Reset: 36 kg next time/.test(t), t);
 
   // ── Auto-finish after an hour with no set ──
   await p2.evaluate(() => {
@@ -294,7 +294,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('discard: session and sets gone, screen closed', await p3.evaluate(() => !heavySessions.some(r => r.source === 'app') && heavySets.length === 15) && !(await p3.isVisible('#heavySession')));
   check('discard pushed for the session', app3.state.requests.some(r => r.method === 'DELETE' && r.table === 'heavy_sessions'));
   t = await heavyPlan(p3);
-  check('back to the same plan: seated press 26, box squat 51, not started', /Seated press 26 kg/.test(t) && /Box squat 51 kg/.test(t) && /0 of \d+ sets/.test(await text(p3, '.today-row[data-program=heavy]')), t);
+  check('back to the same plan: seated press 26, box squat 41, not started', /Seated press 26 kg/.test(t) && /Box squat 41 kg/.test(t) && /0 of \d+ sets/.test(await text(p3, '.today-row[data-program=heavy]')), t);
   check('no page errors (changes)', errs.length === 0, errs.join('; '));
   await app3.close();
   done();
