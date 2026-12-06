@@ -743,6 +743,23 @@
     bottom: calc(76px + env(safe-area-inset-bottom, 0px)); background: var(--surface); box-shadow: 0 6px 20px rgba(0,0,0,0.5);
   }
 
+  /* ─── BACK TO WORKOUT (heavy session in progress, session screen closed) ─── */
+  .hs-back {
+    position: fixed; z-index: 140; left: 16px; right: 16px; max-width: 528px; margin: 0 auto;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px)); height: 48px; padding: 0 14px;
+    display: flex; align-items: center; gap: 10px; cursor: pointer; text-align: left;
+    background: var(--surface); color: var(--text); border: 1px solid var(--accent2); border-radius: 12px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.5); font-family: var(--font-body);
+  }
+  .hs-back[hidden] { display: none; }
+  .hs-back .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent2); flex: none; animation: hsBackPulse 1.6s ease-in-out infinite; }
+  .hs-back .lbl { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hs-back .sub { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .hs-back .go { font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent2); }
+  @keyframes hsBackPulse { 50% { opacity: 0.35; } }
+  body.hs-back-on { padding-bottom: calc(128px + env(safe-area-inset-bottom, 0px)); }
+  body.hs-back-on .calf-rest-float { bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
+
   /* ─── LOADING ─── */
   .loading-overlay {
     position: fixed; inset: 0; background: var(--bg);
@@ -922,6 +939,7 @@
 <!-- CALF REST (floats above the tab bar while the set sheet is closed) -->
 <div class="calf-rest calf-rest-float" id="calfRestFloat"></div>
 <!-- HOLD TIMER (full screen; during the hold the whole screen is the stop button) -->
+<button class="hs-back" id="hsBack" onclick="openHeavySession()" hidden></button>
 <div class="heavy-session" id="heavySession" role="dialog" aria-modal="true" aria-label="Heavy session" hidden></div>
 <div class="hold-timer" id="holdTimer" role="dialog" aria-modal="true" aria-label="Hold timer" onclick="tapHoldTimer()"></div>
 <!-- UNDO (after logging, changing or removing a daily set) -->
@@ -1917,7 +1935,23 @@ function heavyCardInfo() {
     day: next.lifts[1].family === 'deadlift' ? 'Deadlift day' : 'Squat day' };
 }
 
-function renderHeavyCard() { renderToday(); }
+function renderHeavyCard() { renderToday(); renderHsBack(); }
+
+// Back to workout: a bar above the tab bar on every view while a session is in progress and its screen is closed
+let hsBackTick = null;
+function renderHsBack() {
+  const el = document.getElementById('hsBack');
+  if (!el) return;
+  const active = !hsOpen && activeHeavySession();
+  el.hidden = !active;
+  document.body.classList.toggle('hs-back-on', !!active);
+  if (!active) { clearInterval(hsBackTick); hsBackTick = null; return; }
+  const plan = hsPlan(), tot = hsTotals(plan), last = hsLastSetTime(plan);
+  const sub = last && tot.left ? `Rest ${fmtClock((Date.now() - last) / 1000)}` : `${tot.all - tot.left}/${tot.all} sets`;
+  el.innerHTML = `<span class="dot"></span><span class="lbl">Heavy in progress</span><span class="sub">${sub}</span><span class="go">Back ›</span>`;
+  el.setAttribute('aria-label', `Back to workout. Heavy in progress, ${sub}`);
+  if (!hsBackTick) hsBackTick = setInterval(renderHsBack, 1000);
+}
 
 // ─── TODAY ────────────────────────────────────────────────────────────────────
 // Spec: spec/SPEC-today-redesign.md (V3). Stacked rings: one row per program, fixed order calf, easy, heavy.
@@ -2119,6 +2153,7 @@ function openHeavySession() {
   hsBlock = (plan.blocks.find(blk => hsLeft(blk)) || plan.blocks[0]).b;
   document.getElementById('heavySession').hidden = false;
   document.body.classList.add('hs-locked');
+  renderHsBack();
   hsRequestWake();
   hsUnlockAudio();
   clearInterval(hsTick);
