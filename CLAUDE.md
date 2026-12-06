@@ -1,5 +1,9 @@
 # Working on this repo
 
+## The user's device
+
+The app runs as an installed PWA on an **Android** phone (Chrome). Design and test for that: vibration, wake lock and Web Audio work there, and iOS-only limits don't apply, so don't build or explain around them.
+
 ## Shipping changes
 
 Always merge finished changes into `main` and push, so the app updates straight away. Don't open a pull request or wait to be asked.
