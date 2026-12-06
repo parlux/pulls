@@ -41,7 +41,8 @@ Logging saves straight away, even offline, through the existing sync. The sessio
 A **count-up** timer starts when a set is logged and shows under the current set:
 - "Ready" cue at **3:00** after a work or AMRAP set of a barbell lift, **2:00** after anything else (warm-ups, chin-ups, rows). Changed 2026-12-03.
 - Highlighted after **6:00**
-- No sound, and no auto-advance
+- A **chime** (and vibration where supported) at ready, and a different one at 6:00. Once each per set, only if the screen is open as the cue passes (iOS pauses a locked or backgrounded page; reopening later doesn't play missed chimes). Added 2026-12-06.
+- No auto-advance
 
 If the screen is left open, it keeps counting.
 
@@ -100,7 +101,7 @@ A Playwright script (scratchpad), at phone size, with Supabase mocked:
 
 ## Out of scope (deferred)
 
-- Sounds, vibration and notifications for rest.
+- Notifications for rest (a chime on a locked phone).
 - Apple Health or other exports.
 - A plate setup that changes per lift.
 - Editing past sessions outside the session screen (`stats` will cover history).

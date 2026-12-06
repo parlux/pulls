@@ -2021,6 +2021,8 @@ let hsTick = null, hsWake = null;
 let hsView = 'sets';   // 'sets' | 'summary'
 let hsMenu = null;     // sheet over the session: { type: 'lift' | 'info' | 'weight' | 'edit' | 'discard', ... }
 let hsLastSetId = null; // the set just logged, for its new-best line
+let hsChimed = { setId: null, ready: false, long: false }; // rest chimes already played after this set
+const HS_CHIME_GRACE_S = 10; // only chime when the cue was crossed just now, not on reopening a stale session
 const HS_IDLE_FINISH_MS = 60 * 60 * 1000;
 const HS_GRID_MAX = 20;
 
@@ -2116,6 +2118,7 @@ function openHeavySession() {
   document.getElementById('heavySession').hidden = false;
   document.body.classList.add('hs-locked');
   hsRequestWake();
+  hsUnlockAudio();
   clearInterval(hsTick);
   hsTick = setInterval(hsTickClock, 1000);
   renderHeavySession();
@@ -2205,6 +2208,7 @@ function hsEnsureSession(plan, now) {
 }
 
 function hsLog() {
+  hsUnlockAudio();
   const plan = hsPlan();
   const cur = hsCurrent(plan);
   if (!cur || cur.blk.needs && cur.blk.family !== 'chin' && cur.blk.family !== 'row') return;
@@ -2573,12 +2577,35 @@ function hsTickClock() {
       const lastSet = plan.logged.reduce((a, x) => !a || Date.parse(x.timestamp) > Date.parse(a.timestamp) ? x : a, null);
       const ready = lastSet && lastSet.kind !== 'warmup' && lastSet.weightKg != null ? HS_REST_MAIN_S : HS_REST_READY_S;
       const st = secs >= HS_REST_LONG_S ? 'long' : secs >= ready ? 'ready' : '';
+      hsRestChime(lastSet?.id, secs, ready);
       rest.className = `hs-rest ${st}`;
       rest.innerHTML = `<span>Rest</span><b>${fmtClock(secs)}</b><span>${st === 'long' ? 'over 6:00' : st === 'ready' ? 'ready when you are' : `ready at ${fmtClock(ready)}`}</span>`;
     }
   }
   const el = document.getElementById('hsElapsed');
   if (el && plan.active) el.textContent = fmtClock((Date.now() - Date.parse(plan.active.startedAt)) / 1000);
+}
+
+// Audio has to be unlocked inside a tap (iOS): opening the session and logging a set both do it
+function hsUnlockAudio() {
+  try {
+    holdAudio = holdAudio || new (window.AudioContext || window.webkitAudioContext)();
+    holdAudio.resume();
+  } catch (e) {}
+}
+
+// One chime per cue after each set: rising two-tone at ready (2:00 / 3:00), three low beeps at 6:00
+function hsRestChime(setId, secs, ready) {
+  if (hsChimed.setId !== setId) hsChimed = { setId, ready: false, long: false };
+  const due = (cue, at) => !hsChimed[cue] && secs >= at && (hsChimed[cue] = true) && secs < at + HS_CHIME_GRACE_S;
+  if (due('ready', ready)) {
+    holdBeep(880, 180); setTimeout(() => holdBeep(1320, 400), 200);
+    holdBuzz([150, 80, 150]);
+  }
+  if (due('long', HS_REST_LONG_S)) {
+    [0, 300, 600].forEach(ms => setTimeout(() => holdBeep(660, 200), ms));
+    holdBuzz([300, 120, 300, 120, 300]);
+  }
 }
 
 function hsPanelHtml(plan, cur, blk) {
