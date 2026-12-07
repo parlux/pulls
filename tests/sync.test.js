@@ -58,9 +58,10 @@ async function pushExistingTables(page) {
   // ── Offline writes survive a reload, then push sessions before sets ──
   app.state.online = false;
   await page.evaluate(() => {
-    const now = '2026-12-04T19:40:00.000Z';
-    saveHeavySession({ id: '20000000-0000-4000-8000-000000000001', date: '2026-12-05', startedAt: now, finishedAt: '', day: '', program: 'gslp-v1', note: '', source: 'app', timestamp: now });
-    saveHeavySets([1, 2, 3].map(i => ({ id: `20000000-0000-4000-8000-00000000000${i + 1}`, sessionId: '20000000-0000-4000-8000-000000000001', date: '2026-12-05',
+    // The current time: an open session whose last set is over an hour old gets auto-finished (see below)
+    const now = new Date().toISOString(), date = localDateKey(new Date());
+    saveHeavySession({ id: '20000000-0000-4000-8000-000000000001', date, startedAt: now, finishedAt: '', day: '', program: 'gslp-v1', note: '', source: 'app', timestamp: now });
+    saveHeavySets([1, 2, 3].map(i => ({ id: `20000000-0000-4000-8000-00000000000${i + 1}`, sessionId: '20000000-0000-4000-8000-000000000001', date,
       exercise: 'seated-press', lift: 'press', position: i, kind: i === 3 ? 'amrap' : 'work', weightKg: 14, reps: 5, seconds: null, band: '',
       ringHeightCm: null, targetWeightKg: 14, targetReps: 5, note: '', timestamp: now })));
   });
@@ -92,6 +93,27 @@ async function pushExistingTables(page) {
   check('deleting a session queues its 3 sets and the session', dels.some(d => d.table === 'heavy_sets' && (d.search.match(/20000000/g) || []).length === 3) && dels.some(d => d.table === 'heavy_sessions'),
     dels.map(d => d.table + d.search).join(' | '));
   check('session and sets gone locally', await page.evaluate(() => heavySets.length === 1 && heavySessions.length === 1));
+
+  // ── An open session with no set for an hour is finished at its last set, and pushed that way ──
+  app.state.requests.length = 0;
+  const auto = await page.evaluate(() => {
+    const ago = m => new Date(Date.now() - m * 60000).toISOString(), sid = '30000000-0000-4000-8000-000000000001';
+    saveHeavySession({ id: sid, date: localDateKey(new Date()), startedAt: ago(180), finishedAt: '', day: '', program: 'gslp-v1', note: '', source: 'app', timestamp: ago(180) });
+    saveHeavySets([1, 2].map(i => ({ id: `30000000-0000-4000-8000-00000000000${i + 1}`, sessionId: sid, date: localDateKey(new Date()), exercise: 'bench', lift: 'bench',
+      position: 150 + i, kind: 'work', weightKg: 30, reps: 5, seconds: null, band: '', ringHeightCm: null, targetWeightKg: 30, targetReps: 5, note: '', timestamp: ago(170 - i * 5) })));
+    return { changed: heavyAutoFinish(), lastSet: ago(160), finishedAt: heavySessions.find(r => r.id === sid).finishedAt };
+  });
+  check('auto-finish: a session idle for over an hour is finished at its last set', auto.changed && Math.abs(Date.parse(auto.finishedAt) - Date.parse(auto.lastSet)) < 5000, JSON.stringify(auto));
+  await page.evaluate(() => pushPending());
+  const autoBody = app.posts('heavy_sessions').map(p => JSON.parse(p.body)).flat().find(r => r.id === '30000000-0000-4000-8000-000000000001');
+  check('auto-finish: pushed with that finished_at', autoBody?.finished_at === auto.finishedAt, JSON.stringify(autoBody));
+  const fresh = await page.evaluate(() => {
+    const sid = '30000000-0000-4000-8000-000000000009', now = new Date().toISOString();
+    saveHeavySession({ id: sid, date: localDateKey(new Date()), startedAt: now, finishedAt: '', day: '', program: 'gslp-v1', note: '', source: 'app', timestamp: now });
+    heavyAutoFinish();
+    return heavySessions.find(r => r.id === sid).finishedAt;
+  });
+  check('auto-finish: a session started just now stays open', fresh === '', JSON.stringify(fresh));
 
   await app.close();
   done();
