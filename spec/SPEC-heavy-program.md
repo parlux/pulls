@@ -44,7 +44,7 @@ For the 5+ lifts (bench, press, squat, deadlift):
 - The weight actually lifted counts, so an in-session weight change carries forward.
 
 For the 6–8 lifts (double progression, my own rule, since the book gives sets and reps only):
-- **Inverted row (rings):** the rings stay at a fixed height and the heels move. Heel distance is cm back along the floor from the point directly under the rings (negative = past it). Both sets reach 8 → heels 5 cm closer (`rowFeetStepCm`, down to `rowFeetMinCm`), same ring height. Otherwise the position stays the same. A session with no heel distance recorded (Hevy, and app sessions before 2026-12-07 other than those backfilled) means asking for it.
+- **Inverted row (rings):** the rings stay at a fixed height and the heels move. Heel distance is cm back along the floor from the point directly under the rings (negative = past it). Both sets reach 8 → heels 5 cm closer (`rowFeetStepCm`, down to `rowFeetMinCm`), same ring height. Otherwise the position stays the same. A session with no heel distance recorded (Hevy, and app sessions before 2026-12-07 other than those backfilled) means asking for it. The app also shows the body angle at the top of the row (`ringAngle` in index.html: 200 cm anchor, 125 cm sternum height), comparable across ring heights; lower is harder.
 - **Chin-up:** both sets reach 8 → the next lighter band in `CHINUP_BANDS`. Otherwise the band stays the same.
 
 **Starting point:** each lift's last logged working weight, from app or Hevy history, with the rules above applied. A lift with no history asks for a starting weight on its first session.

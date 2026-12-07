@@ -243,7 +243,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   const rows = (await logged(p2)).filter(x => x.exercise === 'inverted-row');
   check('ring rows saved at 65 cm with heels 53 cm and reps 8', rows.length === 2 && rows.every(x => x.ringHeightCm === 65 && x.ringFeetCm === 53 && x.reps === 8 && x.weightKg == null), JSON.stringify(rows));
   t = await text(p2, '.hs-panel');
-  check('2×8 → heels closer next time (48 cm)', /heels 48 cm back \(closer\)/.test(t), t);
+  check('2×8 → heels closer next time (48 cm)', /heels 48 cm back \(closer, \d+°\)/.test(t), t);
 
   check('no page errors (AMRAP)', errs.length === 0, errs.join('; '));
   await app2.close();
