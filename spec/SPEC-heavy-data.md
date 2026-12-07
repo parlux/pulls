@@ -44,6 +44,7 @@ Existing: a single `index.html` PWA in vanilla JS; Supabase Postgres through Pos
 | `band` | text | Assistance band for chin-ups, using the setups in `HEAVY_PROGRAM.bands`, most assist first: `Purple + Orange + Red`, `Purple + Orange`, `Purple + Red`, `Purple`, `Orange`, `Red`. Null = no band. The band's weight is never calculated. |
 | `reps` | int | |
 | `ring_height_cm` | int | Ring height for ring inverted rows, in cm, using the same scale and 5 cm steps as easy strength's ring push-ups. Lower = harder. Null when not recorded. |
+| `ring_feet_cm` | int | Ring inverted rows: heels, cm back along the floor from the point directly under the rings (negative = past it). Closer = harder. Null when not recorded. Added by `supabase/ring_feet.sql`, which stamps 63 cm on the rows logged at 65 cm. `training_log.feet_cm` shows it (and ring push-ups' `workouts.pushup_feet`). |
 | `box_height_cm` | int | Box squats only: box height in cm. Lower = harder. Null when not recorded. Added by `supabase/heavy_box_height.sql`, which also stamps 64 cm on every earlier box squat (Hevy and app; all were at 64 cm). `training_log.height_cm` shows ring or box height. |
 | `double_jump` | boolean | AMRAP sets only: whether the 10+ rep double jump was taken. Null = the program's default for that lift. Added by `supabase/heavy_double_jump.sql` (Task 7). |
 | `seconds` | int | For timed or isometric sets. Overcoming back squat: one row per push, seconds only. |

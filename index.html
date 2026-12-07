@@ -345,6 +345,8 @@
   .sheet-target.bump { background: #1f1a10; border: 1px solid var(--accent); border-radius: 12px; padding: 10px 12px; color: var(--text); }
   .sheet-target.bump button.primary { background: var(--accent); color: var(--bg); white-space: nowrap; }
   .ring-height b { min-width: 52px; text-align: center; font-size: 15px; }
+  .sheet-target.ring-height { flex-direction: column; align-items: stretch; gap: 8px; }
+  .ring-pos { display: flex; align-items: center; gap: 10px; }
   .sheet-target[hidden] { display: none; }
   .stepper { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .stepper-btn {
@@ -1164,72 +1166,90 @@ function bumpChinupBand(dir) {
 }
 
 // ─── RING PUSH-UPS ────────────────────────────────────────────────────────────
-// Incline push-ups on rings, logged per set with the ring height: cm from the floor to the bottom of
-// the ring, feet on a fixed mark. Lower is harder. Each height is its own track with a fixed target,
-// and once it has held for RING_BUMP_NEED the bump lowers the rings one step.
+// Incline push-ups on rings, logged per set with where the rings and feet were: the ring height (cm
+// from the floor to the bottom of the ring) and the toe distance (cm along the floor, back from the
+// point directly under the rings). The rings stay at a fixed height and the feet move: further back
+// is harder. Each height + distance is its own track with a fixed target, and once it has held for
+// RING_BUMP_NEED the bump moves the feet back one step.
 const RING_VARIANT = 'Rings';
 const RING_TARGET = { sets: 4, repsPerSet: 12 };
 const RING_BUMP_NEED = { day: 7, session: 3 };
 const RING_START_CM = 65, RING_STEP_CM = 5, RING_MIN_CM = 10, RING_MAX_CM = 120;
-// The current height, stored as checkins rows { habit, note: cm, date: from when };
-// the latest row on or before a day wins, and with none it's RING_START_CM
-const RING_HEIGHT_HABIT = 'pushup:rings';
+// Feet: cm back from the point under the rings (negative = past it). Push-ups: further back is harder.
+const RING_FEET_STEP_CM = 5, RING_FEET_MIN_CM = -60, RING_FEET_MAX_CM = 200, RING_PUSH_FEET_START_CM = 0;
+// The planned toe distance, stored as checkins rows { habit, note: cm, date: from when };
+// the latest row on or before a day wins, and with none it's RING_PUSH_FEET_START_CM
+const RING_FEET_HABIT = 'pushup:ringfeet';
 
 const isRings = (key, e) => key === 'pushup' && e?.variant === RING_VARIANT;
 const fmtCm = cm => `${cm} cm`;
+// "65 cm · toes 0 cm": where the rings and feet were
+const fmtRingPos = (cm, feet, part = 'toes') => feet == null ? fmtCm(cm) : `${cm} cm · ${part} ${fmtCm(feet)}`;
 
-function ringRows() {
-  return checkins.filter(c => c.habit === RING_HEIGHT_HABIT && parseInt(c.note, 10) > 0)
+// The last logged ring push-up set (logs are newest first)
+const lastRingLog = () => logs.find(l => isRings('pushup', l.pushup) && l.pushup.height)?.pushup || null;
+
+// The rings stay where they were last used
+function currentRingHeight() { return lastRingLog()?.height ?? RING_START_CM; }
+
+function ringFeetRows() {
+  return checkins.filter(c => c.habit === RING_FEET_HABIT && /^-?\d+$/.test(c.note || ''))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.timestamp || '').localeCompare(a.timestamp || ''));
 }
 
-function currentRingHeight(ds = localDateKey(new Date())) {
-  const row = ringRows().find(c => c.date <= ds);
-  return row ? parseInt(row.note, 10) : RING_START_CM;
+function currentRingFeet(ds = localDateKey(new Date())) {
+  const row = ringFeetRows().find(c => c.date <= ds);
+  return row ? parseInt(row.note, 10) : RING_PUSH_FEET_START_CM;
 }
 
-const nextRingHeight = cm => cm - RING_STEP_CM >= RING_MIN_CM ? cm - RING_STEP_CM : null;
+const nextRingFeet = cm => cm + RING_FEET_STEP_CM <= RING_FEET_MAX_CM ? cm + RING_FEET_STEP_CM : null;
 
-// Ring push-up bump state for the height in use: a queued move for tomorrow, an offer once the
-// target has held for RING_BUMP_NEED at the current height, or `maxed` at the lowest height.
+// Ring push-up bump state for the distance in use: a queued move for tomorrow, an offer once the
+// target has held for RING_BUMP_NEED at the current distance, or `maxed` at the furthest.
 // Labels feed fmtTarget.
 function ringBump() {
-  const today = localDateKey(new Date()), cur = currentRingHeight(today);
-  const tomorrow = currentRingHeight(addDaysKey(today, 1));
-  if (tomorrow !== cur) return { pending: { label: fmtCm(tomorrow) } };
-  if (state.pushup.height !== cur) return {};
+  const today = localDateKey(new Date()), cur = currentRingFeet(today);
+  const tomorrow = currentRingFeet(addDaysKey(today, 1));
+  if (tomorrow !== cur) return { pending: { label: `toes ${fmtCm(tomorrow)}` } };
+  if (state.pushup.feet !== cur || state.pushup.height !== currentRingHeight()) return {};
   const streak = targetStreak('pushup', RING_TARGET);
   if (!streakMet(streak, RING_BUMP_NEED)) return { streak };
-  const next = nextRingHeight(cur);
-  return next ? { offer: { label: fmtCm(next) }, streak } : { maxed: 'Try Full', streak };
+  const next = nextRingFeet(cur);
+  return next != null ? { offer: { label: `toes ${fmtCm(next)}` }, streak } : { maxed: 'Try Full', streak };
 }
 
-// dir > 0: lower the rings a step (from today if today's sets aren't done, else tomorrow).
+// dir > 0: move the feet back a step (from today if today's sets aren't done, else tomorrow).
 // dir < 0: undo a move queued for tomorrow.
-function bumpRingHeight(dir) {
+function bumpRingFeet(dir) {
   const today = localDateKey(new Date());
   abortLoad();
   if (dir < 0) {
-    ringRows().filter(c => c.date > today).forEach(c => queueDelete('checkins', c.id));
-    checkins = checkins.filter(c => !(c.habit === RING_HEIGHT_HABIT && c.date > today));
+    ringFeetRows().filter(c => c.date > today).forEach(c => queueDelete('checkins', c.id));
+    checkins = checkins.filter(c => !(c.habit === RING_FEET_HABIT && c.date > today));
   } else {
-    const next = nextRingHeight(currentRingHeight(today));
-    if (!next) return;
+    const next = nextRingFeet(currentRingFeet(today));
+    if (next == null) return;
     const date = todaySetsFor('pushup') >= RING_TARGET.sets ? addDaysKey(today, 1) : today;
-    const c = { id: newId(), habit: RING_HEIGHT_HABIT, date, note: String(next), timestamp: new Date().toISOString() };
+    const c = { id: newId(), habit: RING_FEET_HABIT, date, note: String(next), timestamp: new Date().toISOString() };
     markPending(c);
     checkins = [c, ...checkins];
-    if (date === today) { state.pushup.height = next; state.pushup.reps = String(RING_TARGET.repsPerSet); }
+    if (date === today) { state.pushup.feet = next; state.pushup.reps = String(RING_TARGET.repsPerSet); }
   }
   saveTableCache('checkins');
   pushPending();
   renderCards();
 }
 
-// Height for the next set only (e.g. raising the rings to finish a session); the bump moves the plan
+// Ring height for the next set; it stays for later sets once one is logged at it
 function stepRingHeight(d) {
-  const cm = Math.min(RING_MAX_CM, Math.max(RING_MIN_CM, (state.pushup.height || RING_START_CM) + d * RING_STEP_CM));
-  state.pushup.height = cm;
+  state.pushup.height = Math.min(RING_MAX_CM, Math.max(RING_MIN_CM, (state.pushup.height || RING_START_CM) + d * RING_STEP_CM));
+  state.pushup.reps = String(defaultReps('pushup'));
+  renderCards();
+}
+
+// Toe distance for the next set only (e.g. stepping in to finish a session); the bump moves the plan
+function stepRingFeet(d) {
+  state.pushup.feet = Math.min(RING_FEET_MAX_CM, Math.max(RING_FEET_MIN_CM, (state.pushup.feet ?? RING_PUSH_FEET_START_CM) + d * RING_FEET_STEP_CM));
   state.pushup.reps = String(defaultReps('pushup'));
   renderCards();
 }
@@ -1243,21 +1263,21 @@ function ringStandard(cm) {
 }
 
 // Which ladder a logged entry belongs to: its variant, plus the band for assisted chin-ups
-// and the height for ring push-ups
+// and the height + toe distance for ring push-ups
 function entryTrack(key, e) {
-  if (isRings(key, e)) return `${e.variant}:${e.height ?? ''}`;
+  if (isRings(key, e)) return `${e.variant}:${e.height ?? ''}:${e.feet ?? ''}`;
   return key === 'chinup' && e.variant === 'Band-Assisted' ? `${e.variant}:${e.band || ''}` : e.variant;
 }
 
-// Variant as shown, with the band for assisted chin-ups and the height for ring push-ups
+// Variant as shown, with the band for assisted chin-ups and the ring position for ring push-ups
 function variantLabel(key, e) {
-  if (isRings(key, e) && e.height) return `${e.variant} · ${fmtCm(e.height)}`;
+  if (isRings(key, e) && e.height) return `${e.variant} · ${fmtRingPos(e.height, e.feet)}`;
   return key === 'chinup' && e.variant === 'Band-Assisted' && e.band ? `${e.variant} · ${e.band}` : (e.variant || '');
 }
 
 // The targets row key for the exercise's current variant. Chin-ups only have targets on the
 // Assisted (per band) and Negative tracks, so this is null on Full / Weighted. Ring push-ups
-// are tracked per height (their target is fixed, so nothing is stored under that key).
+// are tracked per height + toe distance (their target is fixed, so nothing is stored under that key).
 function trackKey(key) {
   if (isRings(key, state[key])) return 'pushup:' + entryTrack(key, state.pushup);
   if (key !== 'chinup') return key;
@@ -1323,7 +1343,7 @@ let holdTimer = null;    // { phase, prep, limit, t0, ... } while the hold timer
 
 const defaultState = () => ({
   chinup: { variant: 'Band-Assisted', band: CHINUP_BANDS[0].name, sets: '1', reps: '' },
-  pushup: { variant: 'Knee', height: RING_START_CM, sets: '1', reps: '' },
+  pushup: { variant: 'Knee', height: RING_START_CM, feet: RING_PUSH_FEET_START_CM, sets: '1', reps: '' },
   deadbug: { variant: 'Bent-Knee',    sets: '1', reps: '' },
   burpee: { variant: 'No Jump',       sets: '1', reps: '' },
   splitsquat: { variant: 'Bodyweight', sets: '1', reps: '' },
@@ -1444,6 +1464,7 @@ function normalizeRecord(r) {
   });
   log.chinup.band = r.chinup_band || '';
   log.pushup.height = r.pushup_height ?? null;
+  log.pushup.feet = r.pushup_feet ?? null;
   return log;
 }
 
@@ -1459,6 +1480,8 @@ function buildFields(log) {
   f.chinup_band = log.chinup?.band || null;
   // Needs supabase/pushup_rings.sql
   f.pushup_height = intOrNull(log.pushup?.height);
+  // Needs supabase/ring_feet.sql
+  f.pushup_feet = intOrNull(log.pushup?.feet);
   return f;
 }
 
@@ -1614,6 +1637,7 @@ async function fetchAllHeavySets(signal, since) {
     seconds: r.seconds ?? null,
     band: r.band || '',
     ringHeightCm: r.ring_height_cm ?? null,
+    ringFeetCm: r.ring_feet_cm ?? null,
     boxHeightCm: r.box_height_cm ?? null,
     doubleJump: r.double_jump ?? null,
     targetWeightKg: r.target_weight_kg == null ? null : Number(r.target_weight_kg),
@@ -1636,6 +1660,8 @@ function buildHeavySetFields(s) {
     seconds: intOrNull(s.seconds),
     band: s.band || null,
     ring_height_cm: intOrNull(s.ringHeightCm),
+    // Needs supabase/ring_feet.sql
+    ring_feet_cm: intOrNull(s.ringFeetCm),
     box_height_cm: intOrNull(s.boxHeightCm),
     double_jump: typeof s.doubleJump === 'boolean' ? s.doubleJump : null,
     target_weight_kg: numOrNull(s.targetWeightKg),
@@ -1696,6 +1722,9 @@ const HEAVY_PROGRAM = {
   lowerCycle: ['box-squat', 'deadlift', 'box-squat'], // squat, deadlift, squat, repeat
   pullFor: { bench: 'inverted-row', press: 'chin-up' }, // pull lift follows the upper lift's family
   ringStepCm: 5, ringMinCm: 10,
+  // Ring rows: the rings stay at one height and the heels move. Heel distance is cm back from the point
+  // under the rings, so closer is harder; progress moves the heels in rowFeetStepCm.
+  rowFeetStepCm: 5, rowFeetStartCm: 63, rowFeetMinCm: -60,
   bands: ['Purple + Orange + Red', 'Purple + Orange', 'Purple + Red', 'Purple', 'Orange', 'Red'], // most assist first
   lifts: {
     'bench':          { family: 'bench',    label: 'Bench',          sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper' },
@@ -1781,7 +1810,7 @@ function outcome(ex, sets) {
     return { kind: hit ? 'success' : 'reset', weightKg, amrapReps, doubleOffered, double, boxHeightCm: top.boxHeightCm ?? null };
   }
   const topped = work.length >= 2 && work.every(s => (s.reps ?? 0) >= 8);
-  return { kind: topped ? 'progress' : 'repeat', band: work[0].band || '', ringHeightCm: work[0].ringHeightCm ?? null };
+  return { kind: topped ? 'progress' : 'repeat', band: work[0].band || '', ringHeightCm: work[0].ringHeightCm ?? null, ringFeetCm: work[0].ringFeetCm ?? null };
 }
 
 // Next weight after an outcome. Reset: 90%, rounded down to an even kg (book: "next nearest 2 kilo increment")
@@ -1796,7 +1825,7 @@ function nextTarget(ex, history, P = HP) {
   const lift = P.lifts[ex];
   const last = history.find(h => workSets(h.sets, ex).length);
   const base = { exercise: ex, label: lift.label, family: lift.family, sets: lift.sets };
-  if (!last) return { ...base, weightKg: null, band: null, ringHeightCm: null, boxHeightCm: lift.box?.startCm ?? null, needsStart: true };
+  if (!last) return { ...base, weightKg: null, band: null, ringHeightCm: null, ringFeetCm: null, boxHeightCm: lift.box?.startCm ?? null, needsStart: true };
   const o = outcome(ex, last.sets);
   if (lift.incKg) {
     let w = nextWeight(ex, o, P);
@@ -1821,9 +1850,11 @@ function nextTarget(ex, history, P = HP) {
     const band = i < 0 ? null : o.kind === 'progress' ? (P.bands[i + 1] ?? 'None') : o.band;
     return { ...base, band, needsStart: band == null, from: o, lastDate: last.session.date };
   }
-  const h = o.ringHeightCm;
-  const ringHeightCm = h == null ? null : o.kind === 'progress' ? Math.max(P.ringMinCm, h - P.ringStepCm) : h;
-  return { ...base, ringHeightCm, needsStart: h == null, from: o, lastDate: last.session.date };
+  // Rings: same height, heels a step closer after a session that topped the range. Sets without a heel
+  // distance (from before it was recorded) mean asking for it.
+  const ringHeightCm = o.ringHeightCm, f = o.ringFeetCm;
+  const ringFeetCm = f == null ? null : o.kind === 'progress' ? Math.max(P.rowFeetMinCm, f - P.rowFeetStepCm) : f;
+  return { ...base, ringHeightCm, ringFeetCm, needsStart: ringHeightCm == null || f == null, from: o, lastDate: last.session.date };
 }
 
 // Which upper and lower lift come next, from the order of past sessions (weekdays don't matter)
@@ -1922,7 +1953,7 @@ function prTarget(ex, sets, kg, sessionId) {
 function heavyCardInfo() {
   heavyAutoFinish();
   const active = activeHeavySession();
-  const next = active ? { lifts: hsPlan().blocks.map(blk => ({ ...blk.target, weightKg: blk.weightKg ?? blk.target.weightKg, band: blk.band, ringHeightCm: blk.ringHeightCm, boxHeightCm: blk.boxHeightCm })) }
+  const next = active ? { lifts: hsPlan().blocks.map(blk => ({ ...blk.target, weightKg: blk.weightKg ?? blk.target.weightKg, band: blk.band, ringHeightCm: blk.ringHeightCm, ringFeetCm: blk.ringFeetCm, boxHeightCm: blk.boxHeightCm })) }
     : nextSession(heavySessions, heavySets);
   const last = heavyHistory(heavySessions.filter(r => r.id !== active?.id), heavySets)[0]?.session;
   const today = localDateKey(new Date());
@@ -2042,10 +2073,10 @@ function renderToday() {
 
 // ─── HEAVY SESSION (full screen) ──────────────────────────────────────────────
 // Spec: spec/SPEC-heavy-session.md. The plan is fixed for a session: it's worked out from the history
-// *without* the session in progress, plus this session's overrides (swap, weight, band, ring height, skips)
+// *without* the session in progress, plus this session's overrides (swap, weight, band, ring height and heels, skips)
 // kept on this device. Each planned set has a position: (lift + 1) * 100 + n, with warm-ups from 0 and
 // work sets from 50, so changing the working weight (and so the warm-ups) never moves a work set.
-const HS_OVERRIDES_KEY = 'greyskull_heavy_overrides_v1'; // { [sessionId | 'pending']: { swaps, weights, bands, rings, skips } }
+const HS_OVERRIDES_KEY = 'greyskull_heavy_overrides_v1'; // { [sessionId | 'pending']: { swaps, weights, bands, rings, feet, skips } }
 const HS_WORK_POS = 50;
 // Rest is ready at 3:00 after a work or AMRAP set of a barbell lift, 2:00 after anything else; highlighted after 6:00
 const HS_REST_READY_S = 120, HS_REST_MAIN_S = 180, HS_REST_LONG_S = 360;
@@ -2068,7 +2099,7 @@ function hsReadOverrides() { try { return JSON.parse(localStorage.getItem(HS_OVE
 function hsWriteOverrides(all) { try { localStorage.setItem(HS_OVERRIDES_KEY, JSON.stringify(all)); } catch (e) {} }
 function hsOverrides() {
   const o = hsReadOverrides()[activeHeavySession()?.id || 'pending'] || {};
-  return { swaps: {}, weights: {}, bands: {}, rings: {}, boxes: {}, skips: {}, ...o };
+  return { swaps: {}, weights: {}, bands: {}, rings: {}, feet: {}, boxes: {}, skips: {}, ...o };
 }
 function hsSaveOverrides(o) {
   const all = hsReadOverrides();
@@ -2079,14 +2110,14 @@ function hsSaveOverrides(o) {
   hsWriteOverrides(all);
 }
 
-// Planned sets for one lift at a weight / band / ring height, each with its position
-function hsSlots(b, ex, weightKg, band, ringHeightCm) {
+// Planned sets for one lift at a weight / band / ring position, each with its position
+function hsSlots(b, ex, weightKg, band, ringHeightCm, ringFeetCm) {
   const lift = HEAVY_PROGRAM.lifts[ex];
   const base = (b + 1) * 100;
   const out = warmups(ex, weightKg).map((w, i) => ({ ...w, family: familyOf(w.exercise), pos: base + i }));
   lift.sets.forEach((x, i) => {
     const s = String(x);
-    const slot = { exercise: ex, label: lift.label, family: lift.family, kind: 'work', seconds: null, weightKg, band, ringHeightCm, pos: base + HS_WORK_POS + i };
+    const slot = { exercise: ex, label: lift.label, family: lift.family, kind: 'work', seconds: null, weightKg, band, ringHeightCm, ringFeetCm, pos: base + HS_WORK_POS + i };
     if (s === '5+') Object.assign(slot, { kind: 'amrap', reps: 5 });
     else if (s.includes('-')) { const [lo, hi] = s.split('-').map(Number); Object.assign(slot, { reps: lo, range: [lo, hi], weightKg: null }); }
     else slot.reps = Number(s);
@@ -2109,8 +2140,9 @@ function hsPlan() {
     const weightKg = o.weights[b] ?? (t.weightKg == null ? null : t.loadable === false ? t.nearestKg : t.weightKg);
     const band = o.bands[b] ?? t.band ?? null;
     const ringHeightCm = o.rings[b] ?? t.ringHeightCm ?? null;
+    const ringFeetCm = o.feet[b] ?? t.ringFeetCm ?? null;
     const boxHeightCm = HEAVY_PROGRAM.lifts[ex].box ? (o.boxes[b] ?? t.boxHeightCm ?? HEAVY_PROGRAM.lifts[ex].box.startCm) : null;
-    const slots = hsSlots(b, ex, weightKg, band, ringHeightCm);
+    const slots = hsSlots(b, ex, weightKg, band, ringHeightCm, ringFeetCm);
     const done = {};
     logged.forEach(s => { if (Math.floor(s.position / 100) === b + 1) done[s.position] = s; });
     // A set logged that's no longer in the plan (e.g. a warm-up before the weight changed) still shows
@@ -2119,8 +2151,8 @@ function hsPlan() {
     });
     slots.sort((a, c) => a.pos - c.pos);
     const family = HEAVY_PROGRAM.lifts[ex].family;
-    const needs = family === 'chin' ? band == null : family === 'row' ? ringHeightCm == null : weightKg == null;
-    return { b, exercise: ex, family, label: HEAVY_PROGRAM.lifts[ex].label, target: t, weightKg, band, ringHeightCm, boxHeightCm, slots, done, skips: new Set(o.skips[b] || []), needs };
+    const needs = family === 'chin' ? band == null : family === 'row' ? ringHeightCm == null || ringFeetCm == null : weightKg == null;
+    return { b, exercise: ex, family, label: HEAVY_PROGRAM.lifts[ex].label, target: t, weightKg, band, ringHeightCm, ringFeetCm, boxHeightCm, slots, done, skips: new Set(o.skips[b] || []), needs };
   });
   return { active, blocks, logged };
 }
@@ -2199,7 +2231,7 @@ function hsSetText(slot, logged) {
   if (slot.seconds != null) return `${s.seconds} s`;
   let load = '';
   if (slot.family === 'chin' && slot.exercise === 'chin-up') load = s.band ? hsBandText(s.band) : logged ? 'No band' : 'band?';
-  else if (slot.family === 'row') load = s.ringHeightCm != null ? `${s.ringHeightCm} cm` : 'height?';
+  else if (slot.family === 'row') load = s.ringHeightCm != null ? fmtRingPos(s.ringHeightCm, s.ringFeetCm, 'heels') : 'height?';
   else if (s.weightKg != null) load = `${fmtKg(s.weightKg)} kg`;
   const reps = logged ? (logged.reps ?? '–') : slot.range ? `${slot.range[0]}–${slot.range[1]}` : slot.kind === 'amrap' ? `${slot.reps}+` : slot.reps;
   return [load, `× ${reps}`].filter(Boolean).join(' ');
@@ -2211,11 +2243,12 @@ function hsEnsureDraft(cur) {
   if (hsDraft?.key === key) return hsDraft;
   const slot = cur.slot;
   hsDraft = { key, reps: slot.range ? slot.range[1] : slot.reps, seconds: slot.seconds, weightKg: slot.weightKg ?? cur.blk.weightKg ?? HEAVY_PROGRAM.barKg,
-    band: cur.blk.band ?? HEAVY_PROGRAM.bands[0], ringHeightCm: cur.blk.ringHeightCm ?? RING_START_CM, boxHeightCm: cur.blk.boxHeightCm };
+    band: cur.blk.band ?? HEAVY_PROGRAM.bands[0], ringHeightCm: cur.blk.ringHeightCm ?? RING_START_CM,
+    ringFeetCm: cur.blk.ringFeetCm ?? HEAVY_PROGRAM.rowFeetStartCm, boxHeightCm: cur.blk.boxHeightCm };
   return hsDraft;
 }
 
-const HS_LIMITS = { reps: [0, 99], seconds: [1, 120], weightKg: [HEAVY_PROGRAM.barKg, maxLoadKg()], ringHeightCm: [HEAVY_PROGRAM.ringMinCm, RING_MAX_CM], boxHeightCm: [10, 120] };
+const HS_LIMITS = { reps: [0, 99], seconds: [1, 120], weightKg: [HEAVY_PROGRAM.barKg, maxLoadKg()], ringHeightCm: [HEAVY_PROGRAM.ringMinCm, RING_MAX_CM], ringFeetCm: [RING_FEET_MIN_CM, RING_FEET_MAX_CM], boxHeightCm: [10, 120] };
 function hsStep(prop, d) {
   if (!hsDraft) return;
   const [lo, hi] = HS_LIMITS[prop];
@@ -2255,10 +2288,11 @@ function hsLog() {
   const session = hsEnsureSession(plan, now);
   const main = slot.exercise === blk.exercise;
   const barbell = main && !['chin', 'row'].includes(blk.family);
-  // Band and ring height chosen on a set carry to the rest of the lift
-  if (main && blk.family === 'chin' && d.band !== blk.band || main && blk.family === 'row' && d.ringHeightCm !== blk.ringHeightCm) {
+  // Band and ring position chosen on a set carry to the rest of the lift
+  if (main && blk.family === 'chin' && d.band !== blk.band
+    || main && blk.family === 'row' && (d.ringHeightCm !== blk.ringHeightCm || d.ringFeetCm !== blk.ringFeetCm)) {
     const o = hsOverrides();
-    if (blk.family === 'chin') o.bands[blk.b] = d.band; else o.rings[blk.b] = d.ringHeightCm;
+    if (blk.family === 'chin') o.bands[blk.b] = d.band; else { o.rings[blk.b] = d.ringHeightCm; o.feet[blk.b] = d.ringFeetCm; }
     hsSaveOverrides(o);
   }
   // A box height changed on a set carries to the rest of the lift
@@ -2275,6 +2309,7 @@ function hsLog() {
     reps: slot.seconds != null ? null : d.reps, seconds: slot.seconds != null ? d.seconds : null,
     band: main && blk.family === 'chin' && d.band !== 'None' ? d.band : '',
     ringHeightCm: main && blk.family === 'row' ? d.ringHeightCm : null,
+    ringFeetCm: main && blk.family === 'row' ? d.ringFeetCm : null,
     boxHeightCm: main && blk.boxHeightCm != null ? d.boxHeightCm : null,
     targetWeightKg: barbell ? slot.weightKg : null, targetReps: slot.seconds != null ? null : slot.reps ?? null,
     note: '', timestamp: now.toISOString(),
@@ -2358,7 +2393,7 @@ function hsUnskip(b, pos) {
 
 function hsOpenEdit(id) {
   const x = heavySets.find(r => r.id === id);
-  if (x) hsMenuOpen({ type: 'edit', id, draft: { reps: x.reps, seconds: x.seconds, weightKg: x.weightKg, band: x.band || 'None', ringHeightCm: x.ringHeightCm, boxHeightCm: x.boxHeightCm } });
+  if (x) hsMenuOpen({ type: 'edit', id, draft: { reps: x.reps, seconds: x.seconds, weightKg: x.weightKg, band: x.band || 'None', ringHeightCm: x.ringHeightCm, ringFeetCm: x.ringFeetCm ?? (x.ringHeightCm != null ? HEAVY_PROGRAM.rowFeetStartCm : null), boxHeightCm: x.boxHeightCm } });
 }
 function hsEditStep(prop, d) {
   const [lo, hi] = HS_LIMITS[prop];
@@ -2372,7 +2407,7 @@ function hsSaveEdit() {
     const d = hsMenu.draft;
     saveHeavySets([{ ...x, reps: x.seconds != null ? null : d.reps, seconds: x.seconds != null ? d.seconds : null,
       weightKg: x.weightKg != null ? d.weightKg : null, band: x.exercise === 'chin-up' ? (d.band === 'None' ? '' : d.band) : x.band,
-      ringHeightCm: x.ringHeightCm != null ? d.ringHeightCm : null, boxHeightCm: x.boxHeightCm != null ? d.boxHeightCm : null }]);
+      ringHeightCm: x.ringHeightCm != null ? d.ringHeightCm : null, ringFeetCm: x.ringHeightCm != null ? d.ringFeetCm : null, boxHeightCm: x.boxHeightCm != null ? d.boxHeightCm : null }]);
   }
   hsMenuClose(); renderHeavyCard();
 }
@@ -2398,7 +2433,7 @@ function hsDiscard() {
 // ── Lift history and new bests ──
 // Sets as "25 kg × 5, 5, 7": reps grouped while the load stays the same
 function hsSetsText(sets) {
-  const load = s => s.weightKg != null ? `${fmtKg(s.weightKg)} kg` : s.ringHeightCm != null ? `${s.ringHeightCm} cm` : s.exercise === 'chin-up' ? (s.band ? hsBandText(s.band) : 'No band') : '';
+  const load = s => s.weightKg != null ? `${fmtKg(s.weightKg)} kg` : s.ringHeightCm != null ? fmtRingPos(s.ringHeightCm, s.ringFeetCm, 'heels') : s.exercise === 'chin-up' ? (s.band ? hsBandText(s.band) : 'No band') : '';
   const runs = [];
   sets.forEach(s => {
     const l = load(s), r = s.seconds != null ? `${s.seconds} s` : s.reps ?? '–';
@@ -2492,7 +2527,7 @@ function hsMenuHtml(plan) {
       <button onclick="hsEditStep('${prop}', ${by})" aria-label="More">+</button></div></div>`;
     body = `<div class="hs-sheet-title">Edit · ${h(name)}</div>
       ${x.weightKg != null ? step('weightKg', 'kg') : ''}
-      ${x.ringHeightCm != null ? step('ringHeightCm', 'ring cm', HEAVY_PROGRAM.ringStepCm) : ''}
+      ${x.ringHeightCm != null ? step('ringHeightCm', 'ring cm', HEAVY_PROGRAM.ringStepCm) + step('ringFeetCm', 'heels cm', HEAVY_PROGRAM.rowFeetStepCm) : ''}
       ${x.boxHeightCm != null ? step('boxHeightCm', 'box cm') : ''}
       ${x.exercise === 'chin-up' ? `<div class="hs-bands">${[...HEAVY_PROGRAM.bands, 'None'].map(bd =>
         `<button class="pill${d.band === bd ? ' active' : ''}" style="--band:${hsBandColor(bd)}" onclick='hsEditSet("band", ${JSON.stringify(bd)})'><i></i>${h(hsBandText(bd))}</button>`).join('')}</div>` : ''}
@@ -2550,7 +2585,8 @@ function hsResult(blk) {
     return { kind: o.kind, line, amrap, double: o.doubleOffered ? o.double : null };
   }
   const line = lift.progress === 'band' ? (o.kind === 'progress' ? `Next time: <b>${h(hsBandText(t.band))}</b> (lighter band)` : `Next time: <b>${h(hsBandText(t.band || 'None'))}</b> again`)
-    : (o.kind === 'progress' ? `Next time: rings <b>${t.ringHeightCm} cm</b> (lower)` : `Next time: rings <b>${t.ringHeightCm ?? '?'} cm</b> again`);
+    : (o.kind === 'progress' && t.ringFeetCm != null ? `Next time: heels <b>${t.ringFeetCm} cm</b> back (closer)`
+      : `Next time: heels <b>${t.ringFeetCm ?? '?'} cm</b> back again`);
   return { kind: o.kind, line };
 }
 
@@ -2578,7 +2614,7 @@ function hsSummaryHtml(plan) {
     const pr = hsSessionPRs(blk, liftPRs(blk.exercise, heavySets));
     const work = Object.values(blk.done).filter(x => x.exercise === blk.exercise && x.kind !== 'warmup').sort((a, c) => a.position - c.position);
     const sets = !work.length ? 'Not done' : work.map(x => {
-      const load = blk.family === 'chin' ? (x.band ? hsBandText(x.band) : 'No band') : blk.family === 'row' ? `${x.ringHeightCm} cm` : `${fmtKg(x.weightKg)} kg`;
+      const load = blk.family === 'chin' ? (x.band ? hsBandText(x.band) : 'No band') : blk.family === 'row' ? fmtRingPos(x.ringHeightCm, x.ringFeetCm, 'heels') : `${fmtKg(x.weightKg)} kg`;
       return `${load} × ${x.reps}${x.kind === 'amrap' ? ' (last)' : ''}`;
     }).join(', ');
     return `<div class="hs-sum-lift"><div class="hs-sum-name">${h(blk.label)}</div><div class="hs-sum-sets">${h(sets)}</div>${pr.e1rm || pr.weight ? `<div class="hs-pr">${hsPRText(pr)}</div>` : ''}${hsResultHtml(blk)}</div>`;
@@ -2671,9 +2707,13 @@ function hsPanelHtml(plan, cur, blk) {
       const c = hsBandColor(bd);
       return `<button class="pill${d.band === bd ? ' active' : ''}" style="--band:${c}" onclick='hsSetDraft("band", ${JSON.stringify(bd)})'><i></i>${h(hsBandText(bd))}</button>`;
     }).join('')}</div>`;
-  else if (main && blk.family === 'row') load = `${blk.needs ? '<div class="hs-ask">Set your ring height</div>' : ''}
-    <div class="hs-kg hs-ring"><button onclick="hsStep('ringHeightCm', -${HEAVY_PROGRAM.ringStepCm})" aria-label="Lower">−</button>
-    <b>${d.ringHeightCm}<small>cm</small></b><button onclick="hsStep('ringHeightCm', ${HEAVY_PROGRAM.ringStepCm})" aria-label="Higher">+</button></div>`;
+  else if (main && blk.family === 'row') load = `${blk.needs ? '<div class="hs-ask">Set your ring height and heels</div>' : ''}
+    <div class="hs-box"><span class="input-lbl">Rings</span>
+      <button onclick="hsStep('ringHeightCm', -${HEAVY_PROGRAM.ringStepCm})" aria-label="Lower the rings">−</button><b>${d.ringHeightCm} cm</b>
+      <button onclick="hsStep('ringHeightCm', ${HEAVY_PROGRAM.ringStepCm})" aria-label="Raise the rings">+</button></div>
+    <div class="hs-kg hs-ring"><button onclick="hsStep('ringFeetCm', -${HEAVY_PROGRAM.rowFeetStepCm})" aria-label="Heels closer (harder)">−</button>
+    <b>${d.ringFeetCm}<small>cm</small></b><button onclick="hsStep('ringFeetCm', ${HEAVY_PROGRAM.rowFeetStepCm})" aria-label="Heels further back (easier)">+</button></div>
+    <div class="hs-note">Heels back from the point under the rings · closer is harder</div>`;
   else if (barbell) load = `${blk.boxHeightCm != null ? `<div class="hs-box"><span class="input-lbl">Box</span>
       <button onclick="hsStep('boxHeightCm', -1)" aria-label="Box 1 cm lower">−</button><b>${d.boxHeightCm} cm</b>
       <button onclick="hsStep('boxHeightCm', 1)" aria-label="Box 1 cm higher">+</button></div>` : ''}
@@ -3157,7 +3197,7 @@ function prefillVariants() {
     if (recent) state[ex.key].variant = recent[ex.key].variant;
   });
   usePlannedChinup();
-  useCurrentRingHeight();
+  useCurrentRingSetup();
 }
 
 function usePlannedChinup() {
@@ -3166,8 +3206,9 @@ function usePlannedChinup() {
   state.chinup.band = currentBand();
 }
 
-function useCurrentRingHeight() {
+function useCurrentRingSetup() {
   state.pushup.height = currentRingHeight();
+  state.pushup.feet = currentRingFeet();
 }
 
 function renderAll(background) {
@@ -3317,7 +3358,7 @@ async function bumpTarget(key, dir) {
   const tk = trackKey(key);
   if (!tk || fixedTarget(key)) return;
   if (key === 'chinup' && state.chinup.variant === 'Band-Assisted') return bumpChinupBand(dir);
-  if (isRings(key, state[key])) return bumpRingHeight(dir);
+  if (isRings(key, state[key])) return bumpRingFeet(dir);
   const cur = getTarget(key) || { sets: 1, repsPerSet: defaultReps(key) };
   const today = localDateKey(new Date());
   const up = nextStep(cur, exerciseCap(key));
@@ -3671,8 +3712,8 @@ function closeLogSheet() {
   document.getElementById('logSheetWrap').classList.remove('sheet-open');
   // After a test or an off-plan version, chin-ups go back to today's planned version
   if (key === 'chinup') { usePlannedChinup(); renderCards(); }
-  // A one-off height goes back to the planned one
-  if (key === 'pushup' && state.pushup.height !== currentRingHeight()) { useCurrentRingHeight(); renderCards(); }
+  // A one-off ring position goes back to the planned one
+  if (key === 'pushup' && (state.pushup.height !== currentRingHeight() || state.pushup.feet !== currentRingFeet())) { useCurrentRingSetup(); renderCards(); }
 }
 
 // The unassisted test: one max set of Full chin-ups, 0 allowed. Opens on the last test's reps.
@@ -3751,16 +3792,19 @@ function renderLogSheet() {
       ? `<span class="grow">${fmtTarget(target)} on ${h(cur)} ✓ <b>${h(maxed)}</b></span>`
       : `<span class="grow">Target <b>${fmtTarget(target)}</b> on ${h(s.band)}${s.band === cur && nextBand(cur) ? ` · then ${h(nextBand(cur))}` : ''}</span>`;
   } else if (isRings(key, s) && target) {
-    const { pending, offer, maxed, streak } = ringBump(), isDone = done >= target.sets, cur = currentRingHeight(today);
-    const off = s.height !== cur;
+    const { pending, offer, maxed, streak } = ringBump(), isDone = done >= target.sets;
+    const cur = fmtRingPos(currentRingHeight(), currentRingFeet(today));
+    const off = fmtRingPos(s.height, s.feet) !== cur;
+    // This set's position, only the part that differs from the plan
+    const here = s.height === currentRingHeight() ? `toes ${fmtCm(s.feet)}` : fmtRingPos(s.height, s.feet);
     targetEl.classList.toggle('bump', !!(offer || maxed));
     targetEl.innerHTML = isDone && pending
-      ? `<span class="grow">Next time <b>${h(pending.label)}</b></span><button onclick="bumpRingHeight(-1)">Undo</button>`
+      ? `<span class="grow">Next time <b>${h(pending.label)}</b></span><button onclick="bumpRingFeet(-1)">Undo</button>`
       : offer
-      ? `<span class="grow">A week at ${fmtTarget(target)} ✓ ${isDone ? 'Next time' : 'Ready for'} <b>${h(offer.label)}</b>?</span><button class="primary" onclick="bumpRingHeight(1)">${isDone ? 'Bump' : 'Bump today'}</button>`
+      ? `<span class="grow">A week at ${fmtTarget(target)} ✓ ${isDone ? 'Next time' : 'Ready for'} <b>${h(offer.label)}</b>?</span><button class="primary" onclick="bumpRingFeet(1)">${isDone ? 'Bump' : 'Bump today'}</button>`
       : maxed
-      ? `<span class="grow">${fmtTarget(target)} at ${fmtCm(cur)} ✓ <b>${h(maxed)}</b></span>`
-      : `<span class="grow">Target <b>${fmtTarget(target)}</b> at ${fmtCm(cur)}${off ? ` · this set ${fmtCm(s.height)}`
+      ? `<span class="grow">${fmtTarget(target)} at ${cur} ✓ <b>${h(maxed)}</b></span>`
+      : `<span class="grow">Target <b>${fmtTarget(target)}</b> at ${cur}${off ? ` · this set ${here}`
           : Object.entries(RING_BUMP_NEED).map(([unit, n]) => ` · ${unit} ${Math.min((streak?.[unit] || 0) + (isDone ? 0 : 1), n)} of ${n}`).join('')}</span>`;
   } else if (key === 'chinup' && !target) {
     targetEl.classList.remove('bump');
@@ -3785,10 +3829,14 @@ function renderLogSheet() {
   const heightEl = document.getElementById('sheetHeight');
   heightEl.hidden = !isRings(key, s);
   if (!heightEl.hidden) {
-    heightEl.innerHTML = `<span class="grow">Ring height</span>
+    heightEl.innerHTML = `<div class="ring-pos"><span class="grow">Ring height</span>
       <button onclick="stepRingHeight(-1)" aria-label="Lower the rings"${s.height <= RING_MIN_CM ? ' disabled' : ''}>−</button>
       <b>${fmtCm(s.height)}</b>
-      <button onclick="stepRingHeight(1)" aria-label="Raise the rings"${s.height >= RING_MAX_CM ? ' disabled' : ''}>+</button>`;
+      <button onclick="stepRingHeight(1)" aria-label="Raise the rings"${s.height >= RING_MAX_CM ? ' disabled' : ''}>+</button></div>
+      <div class="ring-pos"><span class="grow">Toes back from rings</span>
+      <button onclick="stepRingFeet(-1)" aria-label="Feet closer (easier)"${s.feet <= RING_FEET_MIN_CM ? ' disabled' : ''}>−</button>
+      <b>${fmtCm(s.feet)}</b>
+      <button onclick="stepRingFeet(1)" aria-label="Feet further back (harder)"${s.feet >= RING_FEET_MAX_CM ? ' disabled' : ''}>+</button></div>`;
   }
   renderVolumeBar(document.getElementById('sheetVol'), key, entryTrack(key, s), sheetJustLogged ? 0 : reps * (num(s.sets) || 1));
   if (sheetEdit) document.getElementById('sheetVol').hidden = true;
@@ -3853,9 +3901,9 @@ function setVariant(key, variant) {
   // Chin-up versions each have their own target, so start the reps from that one
   if (key === 'chinup') state.chinup.reps = String(variant === CHINUP_TEST_VARIANT
     ? (chinupTests()[0]?.chinup.reps ?? 0) : defaultReps(key));
-  // Ring push-ups start at the planned height, on their own target
+  // Ring push-ups start at the planned ring position, on their own target
   if (key === 'pushup') {
-    state.pushup.height = currentRingHeight();
+    useCurrentRingSetup();
     state.pushup.reps = String(defaultReps(key));
   }
   renderCards();
@@ -3905,6 +3953,7 @@ async function logExercise(key) {
   log[key] = { variant: s.variant, sets: num(s.sets) || 1, reps: reps };
   if (key === 'chinup') log.chinup.band = s.variant === 'Band-Assisted' ? s.band : '';
   log.pushup.height = isRings(key, s) ? s.height : null;
+  log.pushup.feet = isRings(key, s) ? s.feet : null;
   const win = prWins(key, entryTrack(key, log[key]), reps, log[key].sets);
 
   markPending(log);
@@ -3957,7 +4006,7 @@ function editLogSet(id) {
   state[key].variant = d.variant;
   state[key].reps = String(d.reps);
   if (key === 'chinup' && log.chinup.band) state.chinup.band = log.chinup.band;
-  if (key === 'pushup' && log.pushup.height != null) state.pushup.height = log.pushup.height;
+  if (key === 'pushup' && log.pushup.height != null) { state.pushup.height = log.pushup.height; state.pushup.feet = log.pushup.feet; }
   renderLogSheet();
 }
 
@@ -3976,10 +4025,10 @@ function updateLogSet() {
   const no = todayLogsFor(key).indexOf(log) + 1;
   log[key] = { ...log[key], variant: s.variant, reps: num(s.reps) };
   if (key === 'chinup') log.chinup.band = s.variant === 'Band-Assisted' ? s.band : '';
-  if (key === 'pushup') log.pushup.height = isRings(key, s) ? s.height : null;
+  if (key === 'pushup') { log.pushup.height = isRings(key, s) ? s.height : null; log.pushup.feet = isRings(key, s) ? s.feet : null; }
   endLogEdit();
   const changed = JSON.stringify(before[key]) !== JSON.stringify(log[key]) || before.chinup.band !== log.chinup.band
-    || before.pushup.height !== log.pushup.height;
+    || before.pushup.height !== log.pushup.height || before.pushup.feet !== log.pushup.feet;
   if (!changed) { renderLogSheet(); return; }
   saveLogChange(log);
   showUndo(`Set ${no} changed: ${before[key].reps} → ${log[key].reps} reps`, () => {
@@ -4204,9 +4253,12 @@ const RING_LINE_COLOR = '#9b98a0';
 function variantColor(ex, variant) {
   if (!variant) return VARIANT_MISSED_COLOR;
   if (ex.key === 'chinup' && bandOf(variant)) return bandOf(variant).color;
-  // Ring push-ups shade by height, one colour per step below the start height
-  const cm = ex.key === 'pushup' && /^Rings (\d+) cm$/.exec(variant)?.[1];
-  if (cm) return RING_SHADES[Math.abs(Math.round((RING_START_CM - cm) / RING_STEP_CM)) % RING_SHADES.length];
+  // Ring push-ups shade by position, one colour per step (toe distance, or height when that's all there is)
+  const m = ex.key === 'pushup' && /^Rings (\d+) cm(?: · toes (-?\d+) cm)?$/.exec(variant);
+  if (m) {
+    const steps = m[2] != null ? (m[2] - RING_PUSH_FEET_START_CM) / RING_FEET_STEP_CM : (RING_START_CM - m[1]) / RING_STEP_CM;
+    return RING_SHADES[Math.abs(Math.round(steps)) % RING_SHADES.length];
+  }
   const idx = ex.variants.indexOf(variant);
   return VARIANT_PALETTE[(idx < 0 ? 0 : idx) % VARIANT_PALETTE.length];
 }
@@ -4214,9 +4266,9 @@ function variantColor(ex, variant) {
 // Chin-ups chart one version at a time, since the plan alternates them day to day
 const chinupShown = (ex, e) => ex.key !== 'chinup' || e.variant === progressChinup;
 // Run label: the band for assisted chin-ups, so each band shades as its own run
-// and the height for ring push-ups
+// and the ring position for ring push-ups
 const sessionLabel = (ex, e) => ex.key === 'chinup' && e.variant === 'Band-Assisted' && e.band ? e.band
-  : isRings(ex.key, e) && e.height ? `${e.variant} ${fmtCm(e.height)}` : e.variant;
+  : isRings(ex.key, e) && e.height ? `${e.variant} ${fmtRingPos(e.height, e.feet)}` : e.variant;
 
 // Per-day totals for `ex` with from <= date <= to: sum sets×reps across all records per day
 function dailySessions(ex, from, to) {
@@ -4231,8 +4283,8 @@ function dailySessions(ex, from, to) {
       byDate[d].sets += l[ex.key].sets;
       byDate[d].maxReps = Math.max(byDate[d].maxReps, l[ex.key].reps);
       byDate[d].variant = sessionLabel(ex, l[ex.key]); // use most recent variant for label
-      // Ring push-ups: the lowest (hardest) height used that day
-      if (isRings(ex.key, l[ex.key]) && l[ex.key].height) byDate[d].height = Math.min(byDate[d].height ?? Infinity, l[ex.key].height);
+      // Ring push-ups: the furthest (hardest) toe distance used that day
+      if (isRings(ex.key, l[ex.key]) && l[ex.key].feet != null) byDate[d].feet = Math.max(byDate[d].feet ?? -Infinity, l[ex.key].feet);
     });
   return byDate;
 }
@@ -4365,8 +4417,9 @@ function renderFocus() {
   const lastIdx = pts.length - 1 - [...pts].reverse().findIndex(Boolean);
   const dense = pts.length > 45;
   const fixedYWidth = scale => { scale.width = 28; };
-  // Ring push-ups: a stepped line of the day's ring height on a right-hand cm axis (falling is progress)
-  const showHeight = pts.some(p => p?.height);
+  // Ring push-ups: a stepped line of the day's toe distance on a right-hand cm axis (rising is progress)
+  const feetPts = pts.filter(p => p?.feet != null).map(p => p.feet);
+  const showHeight = feetPts.length > 0;
   const heightAxis = { position: 'right', afterFit: scale => { scale.width = 38; }, grid: { display: false }, border: { display: false } };
   const tooltip = {
     backgroundColor: '#141416',
@@ -4398,7 +4451,7 @@ function renderFocus() {
           borderDash: c => carried[c.p0DataIndex] === carried[c.p1DataIndex] ? undefined : [3, 3],
         },
       }, ...(showHeight ? [{
-        data: pts.map(p => p?.height ?? null),
+        data: pts.map(p => p?.feet ?? null),
         yAxisID: 'h',
         spanGaps: true,
         stepped: true,
@@ -4420,7 +4473,7 @@ function renderFocus() {
           callbacks: {
             label: item => {
               const p = pts[item.dataIndex];
-              if (item.datasetIndex === 1) return `Rings at ${fmtCm(p.height)}`;
+              if (item.datasetIndex === 1) return `Toes ${fmtCm(p.feet)} back`;
               return `${fmtScheme(p)} · ${p.total} total · ${p.variant}`;
             },
           },
@@ -4442,8 +4495,8 @@ function renderFocus() {
         },
         ...(showHeight ? { h: {
           ...heightAxis,
-          suggestedMin: Math.max(0, Math.min(...pts.filter(p => p?.height).map(p => p.height)) - 2 * RING_STEP_CM),
-          suggestedMax: Math.max(...pts.filter(p => p?.height).map(p => p.height)) + RING_STEP_CM,
+          suggestedMin: Math.min(...feetPts) - RING_FEET_STEP_CM,
+          suggestedMax: Math.max(...feetPts) + 2 * RING_FEET_STEP_CM,
           ticks: { color: RING_LINE_COLOR, font: { size: 10 }, precision: 0, maxTicksLimit: 4, callback: v => `${v}cm` },
         } } : {}),
       },
@@ -4594,8 +4647,9 @@ function renderLiftProgress() {
 
   // Chin-ups and rows: best set's reps per session, shaded by band or ring height
   const best = p => p.sets.reduce((b, s) => (s.reps ?? 0) > (b?.reps ?? -1) ? s : b, null);
-  const loadOf = s => s.ringHeightCm != null ? `${s.ringHeightCm} cm` : s.band ? s.band : liftEx === 'chin-up' ? 'No band' : '';
-  const colorOf = s => s.ringHeightCm != null ? RING_SHADES[Math.abs(Math.round((RING_START_CM - s.ringHeightCm) / HEAVY_PROGRAM.ringStepCm)) % RING_SHADES.length]
+  const loadOf = s => s.ringHeightCm != null ? fmtRingPos(s.ringHeightCm, s.ringFeetCm, 'heels') : s.band ? s.band : liftEx === 'chin-up' ? 'No band' : '';
+  const colorOf = s => s.ringHeightCm != null ? RING_SHADES[Math.abs(Math.round(s.ringFeetCm != null
+      ? (HEAVY_PROGRAM.rowFeetStartCm - s.ringFeetCm) / HEAVY_PROGRAM.rowFeetStepCm : (RING_START_CM - s.ringHeightCm) / HEAVY_PROGRAM.ringStepCm)) % RING_SHADES.length]
     : s.band ? (CHINUP_BANDS.find(x => x.name === s.band)?.color || '#f07ac0') : '#85828a';
   const rows = pts.map(p => { const b = best(p); return { date: p.date, x: dayNum(p.date), reps: b?.reps ?? null, load: loadOf(b || {}), color: colorOf(b || {}), sets: p.sets }; });
   const runs = [];
@@ -4615,7 +4669,7 @@ function renderLiftProgress() {
     <div class="focus-chart"><canvas id="liftChart"></canvas></div>
     <div class="kpis">
       <div class="kpi"><span class="focus-lbl">Last session</span><b>${lr.reps ?? '–'}</b><span>${h(hsSetsText(lr.sets))}</span></div>
-      <div class="kpi"><span class="focus-lbl">${liftEx === 'chin-up' ? 'Band changes' : 'Height changes'}</span><b>${changes}</b><span>in ${rangeLbl === 'All' ? 'all time' : rangeLbl}</span></div>
+      <div class="kpi"><span class="focus-lbl">${liftEx === 'chin-up' ? 'Band changes' : 'Position changes'}</span><b>${changes}</b><span>in ${rangeLbl === 'All' ? 'all time' : rangeLbl}</span></div>
     </div>`;
   liftChart = new Chart(document.getElementById('liftChart'), {
     type: 'line',

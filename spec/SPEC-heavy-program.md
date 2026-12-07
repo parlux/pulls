@@ -31,7 +31,7 @@ Session order: **upper → lower → pull**. The upper lift comes first, as the 
 | `box-squat` | lower | 2×5, 1×5+ | 1 kg | Main squat |
 | `deadlift` | lower | 1×5+ | 2 kg | Ch. 2 §3 |
 | `chin-up` | pull | 2×6–8 | band ladder | Band-assisted (`CHINUP_BANDS`), Ch. 4 §1 |
-| `inverted-row` | pull | 2×6–8 | ring height | Ring inverted rows at bodyweight (Ch. 4 §1 gives 2×6–8 for rows) |
+| `inverted-row` | pull | 2×6–8 | ring height + heel distance | Ring inverted rows at bodyweight (Ch. 4 §1 gives 2×6–8 for rows) |
 
 The `5+` set is taken to failure (Ch. 2 §3).
 
@@ -44,7 +44,7 @@ For the 5+ lifts (bench, press, squat, deadlift):
 - The weight actually lifted counts, so an in-session weight change carries forward.
 
 For the 6–8 lifts (double progression, my own rule, since the book gives sets and reps only):
-- **Inverted row (rings):** both sets reach 8 → rings 5 cm lower (the push-ups' `RING_STEP_CM`, down to `RING_MIN_CM`). Otherwise the height stays the same. The first app session asks for the current ring height, since Hevy didn't record it.
+- **Inverted row (rings):** the rings stay at a fixed height and the heels move. Heel distance is cm back along the floor from the point directly under the rings (negative = past it). Both sets reach 8 → heels 5 cm closer (`rowFeetStepCm`, down to `rowFeetMinCm`), same ring height. Otherwise the position stays the same. A session with no heel distance recorded (Hevy, and app sessions before 2026-12-07 other than those backfilled) means asking for it.
 - **Chin-up:** both sets reach 8 → the next lighter band in `CHINUP_BANDS`. Otherwise the band stays the same.
 
 **Starting point:** each lift's last logged working weight, from app or Hevy history, with the rules above applied. A lift with no history asks for a starting weight on its first session.

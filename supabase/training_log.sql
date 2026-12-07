@@ -21,7 +21,8 @@ select
   coalesce(s.ring_height_cm, s.box_height_cm) as height_cm,  -- ring height (rows) or box height (box squats)
   case when s.kind in ('work', 'amrap') and s.weight_kg > 0 and s.reps >= 1
        then round(s.weight_kg * (1 + least(s.reps, 12) / 30.0), 1) end as e1rm_kg,  -- Epley, counting at most 12 reps
-  s.note
+  s.note,
+  s.ring_feet_cm as feet_cm  -- ring rows: heels back from the point under the rings
 from public.heavy_sets s
 
 union all
@@ -31,7 +32,8 @@ select
   'easy', w.date, w.timestamp,
   e.exercise,
   nullif(concat_ws(' · ', e.variant, e.band), ''),
-  null, 'work', n.set_no, e.reps, null, null, e.height_cm, null, coalesce(w.notes, '')
+  null, 'work', n.set_no, e.reps, null, null, e.height_cm, null, coalesce(w.notes, ''),
+  case when e.exercise = 'push-up' then w.pushup_feet end
 from public.workouts w
 cross join lateral (values
   ('chin-up',     w.chinup_variant,     w.chinup_sets,     w.chinup_reps,     w.chinup_band, null::int),
@@ -58,7 +60,8 @@ select
   (t.v->>'weight')::numeric,
   (t.v->>'height')::numeric::int,
   null,
-  ''
+  '',
+  null::int
 from public.calf_rehab c
 cross join lateral (values
   ('pogo', to_jsonb(c.pogo)), ('weight_shift_hold', to_jsonb(c.weight_shift_hold)),
@@ -86,3 +89,4 @@ comment on column public.training_log.set_no is 'Set number within the log entry
 comment on column public.training_log.weight_kg is 'Load in kg (heavy: total incl. the 8 kg bar; calf: kettlebell).';
 comment on column public.training_log.height_cm is 'Ring height (ring push-ups, ring rows) or seat height (calf sit to stand), cm.';
 comment on column public.training_log.e1rm_kg is 'Estimated 1-rep max (Epley: weight × (1 + reps/30), counting at most 12 reps, so longer sets are scored conservatively) for heavy work/amrap sets with a weight.';
+comment on column public.training_log.feet_cm is 'Ring rows (heels) and ring push-ups (toes): cm back along the floor from the point directly under the rings. Rows: closer is harder. Push-ups: further is harder.';

@@ -235,15 +235,15 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await p2.click('.today-row[data-program=heavy]');
   await p2.click('.hs-pill:nth-child(3)');
   t = await text(p2, '.hs-panel');
-  check('ring rows ask for a height, starting at 65 cm', /Set your ring height/i.test(t) && /65\s*cm/.test(t), t);
-  await p2.click('.hs-ring button[aria-label=Lower]');
-  await p2.click('.hs-ring button[aria-label=Lower]');
+  check('ring rows ask for the height and heels, starting at 65 cm and 63 cm', /Set your ring height and heels/i.test(t) && /65\s*cm/.test(t) && /63\s*cm/.test(t), t);
+  await p2.click('.hs-ring button[aria-label="Heels closer (harder)"]');
+  await p2.click('.hs-ring button[aria-label="Heels closer (harder)"]');
   await shot(p2, '7-rings');
   await tapLog(p2, 2);
   const rows = (await logged(p2)).filter(x => x.exercise === 'inverted-row');
-  check('ring rows saved with ring height 55 and reps 8', rows.length === 2 && rows.every(x => x.ringHeightCm === 55 && x.reps === 8 && x.weightKg == null), JSON.stringify(rows));
+  check('ring rows saved at 65 cm with heels 53 cm and reps 8', rows.length === 2 && rows.every(x => x.ringHeightCm === 65 && x.ringFeetCm === 53 && x.reps === 8 && x.weightKg == null), JSON.stringify(rows));
   t = await text(p2, '.hs-panel');
-  check('2×8 → rings lower next time (50 cm)', /rings 50 cm \(lower\)/.test(t), t);
+  check('2×8 → heels closer next time (48 cm)', /heels 48 cm back \(closer\)/.test(t), t);
 
   check('no page errors (AMRAP)', errs.length === 0, errs.join('; '));
   await app2.close();

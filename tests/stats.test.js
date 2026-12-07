@@ -115,7 +115,7 @@ const chart = page => page.evaluate(() => liftChart && { e: liftChart.data.datas
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#statsExport .export-btn:text-is("Lift CSV")')]);
   const csv = await (async () => { const s = await dl.createReadStream(); let b = ''; for await (const ch of s) b += ch; return b; })();
   const lines = csv.split('\r\n');
-  check('Lift CSV: one row per set (= heavy_sets), heavy_sets columns', lines.length - 1 === nSets && lines[0] === 'id,session_id,date,exercise,lift,position,kind,weight_kg,reps,seconds,band,ring_height_cm,box_height_cm,double_jump,target_weight_kg,target_reps,note,timestamp'
+  check('Lift CSV: one row per set (= heavy_sets), heavy_sets columns', lines.length - 1 === nSets && lines[0] === 'id,session_id,date,exercise,lift,position,kind,weight_kg,reps,seconds,band,ring_height_cm,ring_feet_cm,box_height_cm,double_jump,target_weight_kg,target_reps,note,timestamp'
     && /box-squat,,\d+,amrap,50,20/.test(csv), `${lines.length - 1} vs ${nSets}; ${lines[0]}`);
 
   // ── The filter is remembered ──

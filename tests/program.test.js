@@ -12,7 +12,7 @@ function session(date, lifts) {
   for (const [exercise, list] of lifts) list.forEach((x, i) => sets.push({
     id: `${id}-${pos}`, sessionId: id, date, exercise, position: ++pos,
     kind: x.kind || (exercise === 'deadlift' || i === list.length - 1) && P.HEAVY_PROGRAM.lifts[exercise]?.incKg ? (x.kind || 'amrap') : 'work',
-    weightKg: x.w ?? null, reps: x.r ?? null, band: x.band || '', ringHeightCm: x.h ?? null, boxHeightCm: x.box ?? null, doubleJump: x.dj,
+    weightKg: x.w ?? null, reps: x.r ?? null, band: x.band || '', ringHeightCm: x.h ?? null, ringFeetCm: x.f ?? null, boxHeightCm: x.box ?? null, doubleJump: x.dj,
   }));
 }
 const five = (w, last, more = {}) => [{ w, r: 5 }, { w, r: 5 }, { w, r: last, ...more }];
@@ -79,27 +79,31 @@ reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Purple + Orange + Re
 check('chin-ups: 2×8 on all three bands → Purple + Orange', target('chin-up').band === 'Purple + Orange');
 reset(); session('2026-01-05', [['chin-up', [{ r: 8 }, { r: 8 }]]]);
 check('chin-ups with no band recorded → ask', target('chin-up').needsStart && target('chin-up').band === null);
-reset(); session('2026-01-05', [['inverted-row', [{ r: 8, h: 60 }, { r: 9, h: 60 }]]]);
-check('ring rows: both at 8 → rings 5 cm lower', target('inverted-row').ringHeightCm === 55);
-reset(); session('2026-01-05', [['inverted-row', [{ r: 8, h: 10 }, { r: 8, h: 10 }]]]);
-check('ring rows never go below 10 cm', target('inverted-row').ringHeightCm === 10);
+reset(); session('2026-01-05', [['inverted-row', [{ r: 8, h: 65, f: 63 }, { r: 9, h: 65, f: 63 }]]]);
+check('ring rows: both at 8 → heels 5 cm closer, same height', target('inverted-row').ringFeetCm === 58 && target('inverted-row').ringHeightCm === 65 && !target('inverted-row').needsStart);
+reset(); session('2026-01-05', [['inverted-row', [{ r: 8, h: 65, f: 63 }, { r: 7, h: 65, f: 63 }]]]);
+check('ring rows: short of 8 → same position', target('inverted-row').ringFeetCm === 63);
+reset(); session('2026-01-05', [['inverted-row', [{ r: 8, h: 65, f: -60 }, { r: 8, h: 65, f: -60 }]]]);
+check('ring rows: heels stop at the limit', target('inverted-row').ringFeetCm === -60);
+reset(); session('2026-01-05', [['inverted-row', [{ r: 6, h: 60 }, { r: 6, h: 60 }]]]);
+check('ring rows with no heel distance recorded → ask', target('inverted-row').needsStart && target('inverted-row').ringHeightCm === 60);
 reset(); session('2026-01-05', [['inverted-row', [{ r: 6 }, { r: 6 }]]]);
 check('ring rows with no height recorded → ask', target('inverted-row').needsStart);
 
 // ── Rotation: by session order, not weekday (book Ch. 3) ──
 reset();
-session('2026-01-05', [['bench', five(50, 6)], ['box-squat', five(40, 8)], ['inverted-row', [{ r: 6, h: 60 }, { r: 6, h: 60 }]]]);
+session('2026-01-05', [['bench', five(50, 6)], ['box-squat', five(40, 8)], ['inverted-row', [{ r: 6, h: 60, f: 40 }, { r: 6, h: 60, f: 40 }]]]);
 let l = next();
 check('after bench + squat: press, deadlift, chin-ups', l.map(x => x.exercise).join() === 'seated-press,deadlift,chin-up', l.map(x => x.exercise).join());
 session('2026-01-07', [['seated-press', five(20, 6)], ['deadlift', [{ w: 60, r: 6, kind: 'amrap' }]], ['chin-up', [{ r: 6, band: 'Purple' }, { r: 6, band: 'Purple' }]]]);
 l = next();
 check('after deadlift: squat again (S D → S), bench, ring rows', l.map(x => x.exercise).join() === 'bench,box-squat,inverted-row', l.map(x => x.exercise).join());
-session('2026-01-19', [['bench', five(51, 6)], ['box-squat', five(41, 8)], ['inverted-row', [{ r: 6, h: 60 }, { r: 6, h: 60 }]]]);
+session('2026-01-19', [['bench', five(51, 6)], ['box-squat', five(41, 8)], ['inverted-row', [{ r: 6, h: 60, f: 40 }, { r: 6, h: 60, f: 40 }]]]);
 l = next();
 check('after S D S: squat starts the next cycle (missed week makes no difference)', l[1].exercise === 'box-squat' && l[0].exercise === 'seated-press', l.map(x => x.exercise).join());
 session('2026-01-21', [['seated-press', five(21, 6)], ['box-squat', five(42, 8)], ['chin-up', [{ r: 7, band: 'Purple' }, { r: 6, band: 'Purple' }]]]);
 check('after S S: deadlift', next()[1].exercise === 'deadlift');
-check('weights carry through the rotation', next()[0].weightKg === 52 && next()[1].weightKg === 62 && next()[2].ringHeightCm === 60, JSON.stringify(next().map(x => [x.exercise, x.weightKg, x.band, x.ringHeightCm])));
+check('weights carry through the rotation', next()[0].weightKg === 52 && next()[1].weightKg === 62 && next()[2].ringHeightCm === 60 && next()[2].ringFeetCm === 40, JSON.stringify(next().map(x => [x.exercise, x.weightKg, x.band, x.ringHeightCm])));
 reset();
 check('first ever session: bench, squat, ring rows, all asking for a start', next().map(x => x.exercise).join() === 'bench,box-squat,inverted-row' && next().every(x => x.needsStart));
 

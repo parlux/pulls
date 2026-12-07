@@ -24,7 +24,7 @@ A **Heavy** card at the top of the current Today page: "Day: Seated press 14 · 
 **Current set panel:**
 - **Barbell sets:** weight, then a **plate diagram for one side** plus a text list (e.g. "Each side: 10 · 2.5 · 0.5"). If the weight can't be loaded, it says so and offers the nearest weight that can.
 - **Chin-ups:** band pills (`CHINUP_BANDS`), defaulting to the band I used last time.
-- **Inverted row (rings):** ring height in cm with a ±5 cm stepper, as for ring push-ups. The first time it asks for the height.
+- **Inverted row (rings):** ring height in cm (±5 cm) and heel distance in cm (±5 cm): heels measured back along the floor from the point directly under the rings, closer is harder. The first time, or when the last session has no heel distance, it asks for both (65 cm and 63 cm to start).
 - **Timed sets** (overcoming back squat): opens the existing full-screen **hold timer** (tap to start, tap to stop), which logs the seconds.
 
 **Log button:** one big button.
@@ -53,7 +53,7 @@ If the screen is left open, it keeps counting.
 | **Change weight** | Sets today's working weight for this lift. Warm-ups that haven't been done are recalculated. The weight actually lifted is what carries forward (per heavy-program). |
 | **Swap lift** | Pick an alternative in the same family: seated ↔ standing press, box ↔ back squat. The alternative uses its own history and target, and asks for a weight if it has none. |
 | **Skip** | Skip this set, or the rest of this exercise. Nothing is logged for skipped sets, and an untouched lift keeps its target for next time. |
-| **Edit a logged set** | Tap it to change the reps, weight, band or ring height, or to delete it. |
+| **Edit a logged set** | Tap it to change the reps, weight, band, ring height or heel distance, or to delete it. |
 
 ## Finishing
 
@@ -110,4 +110,4 @@ A Playwright script (scratchpad), at phone size, with Supabase mocked:
 
 1. A session finishes automatically after 1 hour with no set logged.
 2. Warm-ups are logged with one tap per set.
-3. Inverted rows are done on rings, so they're tracked by ring height in cm (the same scale as ring push-ups).
+3. Inverted rows are done on rings, so they're tracked by ring height and heel distance in cm (added 2026-12-07: the rings stay at a fixed height and the feet move).
