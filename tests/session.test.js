@@ -70,14 +70,18 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('after a warm-up, rest is ready at 2:00', /ready at 2:00/.test(t), t);
   await shot(page, '3-squat-prep');
   const chimes = await page.evaluate(async () => {
+    // Pause the session's own 1 s clock: its ticks call hsRestChime for the real last set, which would
+    // reset the chime state between the calls below and replay the cues
+    clearInterval(hsTick);
     const log = []; window.holdBeep = f => log.push(f); window.holdBuzz = () => {};
     const run = (id, secs, ready) => { const n = log.length; hsRestChime(id, secs, ready); return n; };
     const out = {};
     run('a', 179, 180); out.before = log.length;
-    run('a', 180, 180); await new Promise(r => setTimeout(r, 300)); out.ready = log.join();
+    run('a', 180, 180); await new Promise(r => setTimeout(r, 500)); out.ready = log.join();
     run('a', 185, 180); out.once = log.length;
-    log.length = 0; run('a', 360, 180); await new Promise(r => setTimeout(r, 700)); out.long = log.join();
+    log.length = 0; run('a', 360, 180); await new Promise(r => setTimeout(r, 1000)); out.long = log.join();
     log.length = 0; run('b', 400, 120); out.stale = log.length; // reopened well past both cues: silent
+    hsTick = setInterval(hsTickClock, 1000);
     return out;
   });
   check('rest chime: two-tone at ready, once per set; three low beeps at 6:00; none for missed cues',
