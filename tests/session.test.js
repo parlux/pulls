@@ -197,12 +197,15 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('box squat 41 × 11: new best e1RM 56 kg (+4); 41 kg was already a best on the first set', /New best e1RM: 56 kg \(\+4\)/.test(t) && !/Heaviest/.test(t), t);
   await shot(p2, '12-pr');
   check('box squat 41 × 11 → next 43 (+2), double jump on by default for squats', /Next box squat: 43 kg \(\+2\)/.test(t) && await p2.isChecked('.hs-double input'), t);
-  // Chin-ups: band pick then 2 sets of 8 → lighter band next time
+  // Chin-ups: band pick, then 10 and 7 → only the first set gets a lighter band next time
   await p2.click('.hs-panel .card-log-btn');
   await p2.click('.hs-bands .pill:text-is("Purple")');
-  await tapLog(p2, 2);
+  await p2.click('.hs-reps [aria-label="One more"]'); await p2.click('.hs-reps [aria-label="One more"]');
+  await tapLog(p2, 1);
+  await p2.click('.hs-reps [aria-label="One fewer"]');
+  await tapLog(p2, 1);
   t = await text(p2, '.hs-panel');
-  check('chin-ups 2×8 on Purple → Orange next time', /All sets done/i.test(t) && /Orange \(lighter band\)/.test(t), t);
+  check('chin-ups 10 + 7 on Purple → set 1 Orange, set 2 Purple next time', /All sets done/i.test(t) && /set 1 Orange \(lighter band, 10 reps is over the range\), set 2 Purple/.test(t), t);
   await p2.click('.hs-panel .card-log-btn'); // Finish ›
   t = await text(p2, '.hs-summary');
   check('summary lists the new bests per lift', /New best e1RM: 34\.7 kg \(\+3\.9\) · Heaviest yet 26 kg \(\+1\)/.test(t) && /New best e1RM: 56 kg \(\+4\)/.test(t)

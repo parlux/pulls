@@ -1870,7 +1870,7 @@ function outcome(ex, sets) {
     return { kind: hit ? 'success' : 'reset', weightKg, amrapReps, doubleOffered, double, boxHeightCm: top.boxHeightCm ?? null };
   }
   const topped = work.length >= 2 && work.every(s => (s.reps ?? 0) >= 8);
-  return { kind: topped ? 'progress' : 'repeat', band: work[0].band || '', ringHeightCm: work[0].ringHeightCm ?? null, ringFeetCm: work[0].ringFeetCm ?? null };
+  return { kind: topped ? 'progress' : 'repeat', band: work[0].band || '', bands: work.map(s => s.band || ''), reps: work.map(s => s.reps ?? 0), ringHeightCm: work[0].ringHeightCm ?? null, ringFeetCm: work[0].ringFeetCm ?? null };
 }
 
 // Next weight after an outcome. Reset: 90%, rounded down to an even kg (book: "next nearest 2 kilo increment")
@@ -1905,10 +1905,18 @@ function nextTarget(ex, history, P = HP) {
     return { ...base, weightKg: w, loadable, nearestKg: loadable ? w : nearestLoadable(w, P), boxHeightCm, lowered, from: o, lastDate: last.session.date };
   }
   if (lift.progress === 'band') {
-    // A band not recorded (e.g. Hevy imports) means asking on the first session
-    const i = P.bands.indexOf(o.band);
-    const band = i < 0 ? null : o.kind === 'progress' ? (P.bands[i + 1] ?? 'None') : o.band;
-    return { ...base, band, needsStart: band == null, from: o, lastDate: last.session.date };
+    // Each set keeps its own band. Both sets at 8 → every set a lighter band. The first set past the top
+    // of the range → that set alone a lighter band, so it's harder and lands back in 6-8 (the book's rep-range
+    // style: reach failure within the range, and the load can differ between sets).
+    // A band not recorded (e.g. Hevy imports) means asking on the first session.
+    const top = Number(String(lift.sets[0]).split('-')[1]);
+    const firstOver = o.reps[0] > top;
+    const bands = lift.sets.map((_, k) => {
+      const i = P.bands.indexOf(o.bands[k] ?? o.bands[o.bands.length - 1]);
+      return i < 0 ? null : o.kind === 'progress' || k === 0 && firstOver ? (P.bands[i + 1] ?? 'None') : P.bands[i];
+    });
+    const band = bands[0];
+    return { ...base, band, bands: band == null ? bands.map(() => null) : bands.map(x => x ?? band), firstOver, needsStart: band == null, from: o, lastDate: last.session.date };
   }
   // Rings: same height, heels a step closer after a session that topped the range. Sets without a heel
   // distance (from before it was recorded) mean asking for it.
@@ -2177,7 +2185,7 @@ function hsSlots(b, ex, weightKg, band, ringHeightCm, ringFeetCm) {
   const out = warmups(ex, weightKg).map((w, i) => ({ ...w, family: familyOf(w.exercise), pos: base + i }));
   lift.sets.forEach((x, i) => {
     const s = String(x);
-    const slot = { exercise: ex, label: lift.label, family: lift.family, kind: 'work', seconds: null, weightKg, band, ringHeightCm, ringFeetCm, pos: base + HS_WORK_POS + i };
+    const slot = { exercise: ex, label: lift.label, family: lift.family, kind: 'work', seconds: null, weightKg, band: Array.isArray(band) ? band[i] : band, ringHeightCm, ringFeetCm, pos: base + HS_WORK_POS + i };
     if (s === '5+') Object.assign(slot, { kind: 'amrap', reps: 5 });
     else if (s.includes('-')) { const [lo, hi] = s.split('-').map(Number); Object.assign(slot, { reps: lo, range: [lo, hi], weightKg: null }); }
     else slot.reps = Number(s);
@@ -2198,11 +2206,15 @@ function hsPlan() {
     const ex = o.swaps[b] || t0.exercise;
     const t = ex === t0.exercise ? t0 : nextTarget(ex, history);
     const weightKg = o.weights[b] ?? (t.weightKg == null ? null : t.loadable === false ? t.nearestKg : t.weightKg);
-    const band = o.bands[b] ?? t.band ?? null;
+    // Chin-ups: a band per work set. Overrides are { [pos]: band } (or one band for the whole lift, from older copies).
+    const ob = o.bands[b];
+    const band = t.bands ? t.bands.map((x, i) => (typeof ob === 'string' ? ob : ob?.[(b + 1) * 100 + HS_WORK_POS + i]) ?? x ?? null)
+      : (typeof ob === 'string' ? ob : null) ?? t.band ?? null;
     const ringHeightCm = o.rings[b] ?? t.ringHeightCm ?? null;
     const ringFeetCm = o.feet[b] ?? t.ringFeetCm ?? null;
     const boxHeightCm = HEAVY_PROGRAM.lifts[ex].box ? (o.boxes[b] ?? t.boxHeightCm ?? HEAVY_PROGRAM.lifts[ex].box.startCm) : null;
     const slots = hsSlots(b, ex, weightKg, band, ringHeightCm, ringFeetCm);
+    const band1 = Array.isArray(band) ? band[0] : band;
     const done = {};
     logged.forEach(s => { if (Math.floor(s.position / 100) === b + 1) done[s.position] = s; });
     // A set logged that's no longer in the plan (e.g. a warm-up before the weight changed) still shows
@@ -2211,8 +2223,8 @@ function hsPlan() {
     });
     slots.sort((a, c) => a.pos - c.pos);
     const family = HEAVY_PROGRAM.lifts[ex].family;
-    const needs = family === 'chin' ? band == null : family === 'row' ? ringHeightCm == null || ringFeetCm == null : weightKg == null;
-    return { b, exercise: ex, family, label: HEAVY_PROGRAM.lifts[ex].label, target: t, weightKg, band, ringHeightCm, ringFeetCm, boxHeightCm, slots, done, skips: new Set(o.skips[b] || []), needs };
+    const needs = family === 'chin' ? band1 == null : family === 'row' ? ringHeightCm == null || ringFeetCm == null : weightKg == null;
+    return { b, exercise: ex, family, label: HEAVY_PROGRAM.lifts[ex].label, target: t, weightKg, band: band1, ringHeightCm, ringFeetCm, boxHeightCm, slots, done, skips: new Set(o.skips[b] || []), needs };
   });
   return { active, blocks, logged };
 }
@@ -2303,7 +2315,7 @@ function hsEnsureDraft(cur) {
   if (hsDraft?.key === key) return hsDraft;
   const slot = cur.slot;
   hsDraft = { key, reps: slot.range ? slot.range[1] : slot.reps, seconds: slot.seconds, weightKg: slot.weightKg ?? cur.blk.weightKg ?? HEAVY_PROGRAM.barKg,
-    band: cur.blk.band ?? HEAVY_PROGRAM.bands[0], ringHeightCm: cur.blk.ringHeightCm ?? RING_START_CM,
+    band: cur.slot.band ?? cur.blk.band ?? HEAVY_PROGRAM.bands[0], ringHeightCm: cur.blk.ringHeightCm ?? RING_START_CM,
     ringFeetCm: cur.blk.ringFeetCm ?? HEAVY_PROGRAM.rowFeetStartCm, boxHeightCm: cur.blk.boxHeightCm };
   return hsDraft;
 }
@@ -2348,11 +2360,19 @@ function hsLog() {
   const session = hsEnsureSession(plan, now);
   const main = slot.exercise === blk.exercise;
   const barbell = main && !['chin', 'row'].includes(blk.family);
-  // Band and ring position chosen on a set carry to the rest of the lift
-  if (main && blk.family === 'chin' && d.band !== blk.band
-    || main && blk.family === 'row' && (d.ringHeightCm !== blk.ringHeightCm || d.ringFeetCm !== blk.ringFeetCm)) {
+  // A band chosen on a set carries to the later sets planned on the same band (a harder first set stays its own)
+  if (main && blk.family === 'chin' && d.band !== slot.band) {
     const o = hsOverrides();
-    if (blk.family === 'chin') o.bands[blk.b] = d.band; else { o.rings[blk.b] = d.ringHeightCm; o.feet[blk.b] = d.ringFeetCm; }
+    const work = blk.slots.filter(s => s.exercise === blk.exercise && s.kind !== 'warmup');
+    const ov = Object.fromEntries(work.map(s => [s.pos, s.band]));
+    work.filter(s => s.pos >= slot.pos && s.band === slot.band).forEach(s => { ov[s.pos] = d.band; });
+    o.bands[blk.b] = ov;
+    hsSaveOverrides(o);
+  }
+  // Ring position chosen on a set carries to the rest of the lift
+  if (main && blk.family === 'row' && (d.ringHeightCm !== blk.ringHeightCm || d.ringFeetCm !== blk.ringFeetCm)) {
+    const o = hsOverrides();
+    o.rings[blk.b] = d.ringHeightCm; o.feet[blk.b] = d.ringFeetCm;
     hsSaveOverrides(o);
   }
   // A box height changed on a set carries to the rest of the lift
@@ -2655,10 +2675,18 @@ function hsResult(blk) {
       : `Reset: <b>${fmtKg(next)} kg</b> next time`;
     return { kind: o.kind, line, amrap, double: o.doubleOffered ? o.double : null };
   }
-  const line = lift.progress === 'band' ? (o.kind === 'progress' ? `Next time: <b>${h(hsBandText(t.band))}</b> (lighter band)` : `Next time: <b>${h(hsBandText(t.band || 'None'))}</b> again`)
+  const line = lift.progress === 'band' ? hsBandLine(t)
     : (o.kind === 'progress' && t.ringFeetCm != null ? `Next time: heels <b>${t.ringFeetCm} cm</b> back (closer, ${fmtDeg(ringAngle(t.ringHeightCm, t.ringFeetCm, true))})`
       : `Next time: heels <b>${t.ringFeetCm ?? '?'} cm</b> back again`);
   return { kind: o.kind, line };
+}
+
+// Chin-ups: next session's band, or each set's when they differ
+function hsBandLine(t) {
+  const o = t.from, bt = x => h(hsBandText(x || 'None'));
+  if (t.bands.every(x => x === t.band)) return o.kind === 'progress' ? `Next time: <b>${bt(t.band)}</b> (lighter band)` : `Next time: <b>${bt(t.band)}</b> again`;
+  return `Next time: set 1 <b>${bt(t.band)}</b>${t.firstOver ? ` (lighter band, ${o.reps[0]} reps is over the range)` : ''}, `
+    + t.bands.slice(1).map((x, i) => `set ${i + 2} <b>${bt(x)}</b>`).join(', ');
 }
 
 function hsToggleDouble(b) {

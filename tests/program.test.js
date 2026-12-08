@@ -77,6 +77,16 @@ reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Purple' }, { r: 7, b
 check('chin-ups: short of 8 → same band', target('chin-up').band === 'Purple');
 reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Purple + Orange + Red' }, { r: 8, band: 'Purple + Orange + Red' }]]]);
 check('chin-ups: 2×8 on all three bands → Purple + Orange', target('chin-up').band === 'Purple + Orange');
+reset(); session('2026-01-05', [['chin-up', [{ r: 10, band: 'Purple' }, { r: 7, band: 'Purple' }]]]);
+check('chin-ups: first set past 8 → that set alone a lighter band', JSON.stringify(target('chin-up').bands) === '["Orange","Purple"]' && target('chin-up').band === 'Orange', JSON.stringify(target('chin-up')));
+reset(); session('2026-01-05', [['chin-up', [{ r: 7, band: 'Orange' }, { r: 7, band: 'Purple' }]]]);
+check('chin-ups: different bands per set, short of 8 → each set keeps its band', JSON.stringify(target('chin-up').bands) === '["Orange","Purple"]', JSON.stringify(target('chin-up').bands));
+reset(); session('2026-01-05', [['chin-up', [{ r: 8, band: 'Orange' }, { r: 8, band: 'Purple' }]]]);
+check('chin-ups: both at 8 on different bands → each a lighter band', JSON.stringify(target('chin-up').bands) === '["Red","Orange"]', JSON.stringify(target('chin-up').bands));
+reset(); session('2026-01-05', [['chin-up', [{ r: 9, band: 'Red' }, { r: 6, band: 'Red' }]]]);
+check('chin-ups: past 8 on Red → no band on set 1', JSON.stringify(target('chin-up').bands) === '["None","Red"]', JSON.stringify(target('chin-up').bands));
+reset(); session('2026-01-05', [['chin-up', [{ r: 7, band: 'Purple' }, { r: 9, band: 'Purple' }]]]);
+check('chin-ups: only the second set past 8 → same band', JSON.stringify(target('chin-up').bands) === '["Purple","Purple"]', JSON.stringify(target('chin-up').bands));
 reset(); session('2026-01-05', [['chin-up', [{ r: 8 }, { r: 8 }]]]);
 check('chin-ups with no band recorded → ask', target('chin-up').needsStart && target('chin-up').band === null);
 reset(); session('2026-01-05', [['inverted-row', [{ r: 8, h: 65, f: 63 }, { r: 9, h: 65, f: 63 }]]]);
