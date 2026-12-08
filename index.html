@@ -5235,8 +5235,9 @@ function logCalfSet() {
   calfSheet.editIdx = null;
   saveCalfEntry();
   renderCalfDay();
+  // No rest after an exercise's last set: you move straight on to the next one
   if (!wasEdit && ex.rest && calfDay === localDateKey(new Date())
-      && !calfPlan(calfDay).every(e => e.sides.every(s => calfSets(s).length >= s.sets))) startCalfRest(ex.rest);
+      && !ex.sides.every(s => calfSets(s).length >= s.sets)) startCalfRest(ex.rest);
 
   // Stay on this side until its sets are done, then move to the other side, then close
   if (!wasEdit && sets.length >= side.sets) {
