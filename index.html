@@ -447,6 +447,12 @@
   .row-name { display: block; font-family: var(--font-display); font-size: 32px; letter-spacing: 1.5px; line-height: 1; }
   .row-sub { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .today-row.later .row-name { color: var(--muted); }
+  .today-heavy-sum { display: grid; gap: 4px; width: 100%; margin-top: -10px; padding: 10px 16px 12px; text-align: left; background: transparent; border: 1px solid var(--border);
+    border-top: 0; border-radius: 0 0 16px 16px; color: var(--text); font-family: var(--font-body); font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .today-row.done.has-sum { border-radius: 16px 16px 0 0; }
+  .today-heavy-sum .l { display: grid; grid-template-columns: 92px 1fr; gap: 8px; }
+  .today-heavy-sum .l > span:first-child { color: var(--muted); }
+  .today-heavy-sum .more { font-size: 11px; color: var(--muted); text-align: right; }
   .today-all-done { font-family: var(--font-display); font-size: 24px; letter-spacing: 1.5px; color: var(--green); text-align: center; padding: 4px 0 12px; }
 
   /* ─── PROGRESS VIEW ─── */
@@ -514,6 +520,27 @@
   .kpi .focus-lbl { font-size: 9px; letter-spacing: 0.12em; }
   .kpi b { font-family: var(--font-display); font-weight: 400; font-size: 28px; line-height: 0.9; font-variant-numeric: tabular-nums; }
   .kpi span:last-child { font-size: 11px; color: var(--muted); }
+
+  /* Lift stats: past sessions, newest first; tap one for warm-ups and its note */
+  .ls-head { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 26px 2px 10px; }
+  .ls-list { display: grid; gap: 8px; }
+  .ls-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .ls-card.open-now { border-color: var(--accent2); }
+  .ls-card summary { list-style: none; cursor: pointer; padding: 12px 14px; }
+  .ls-card summary::-webkit-details-marker { display: none; }
+  .ls-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  .ls-top span:last-child { font-weight: 400; color: var(--muted); font-size: 12px; }
+  .ls-card[open] .ls-top span:last-child::after { content: ' ▴'; }
+  .ls-card:not([open]) .ls-top span:last-child::after { content: ' ▾'; }
+  .ls-lift { display: grid; grid-template-columns: 92px 1fr; gap: 8px; font-size: 13px; padding: 2px 0; font-variant-numeric: tabular-nums; }
+  .ls-lift > span:first-child { color: var(--muted); }
+  .ls-lift small { display: block; font-size: 11px; color: var(--green); }
+  .ls-lift small.reset { color: var(--accent2); }
+  .ls-more { padding: 0 14px 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+  .ls-more .ls-lift > span:first-child { font-size: 12px; }
+  .ls-note { font-size: 12px; color: var(--muted); margin-top: 6px; font-style: italic; }
+  .ls-show { display: block; width: 100%; margin-top: 10px; min-height: 40px; background: transparent; border: 1px dashed var(--border); border-radius: 10px;
+    color: var(--muted); font-family: var(--font-body); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
 
   .chart-block { margin-bottom: 28px; }
   .chart-wrap { position: relative; height: 160px; }
@@ -934,6 +961,7 @@
     <div id="progressBody"></div>
     </div>
     <div id="liftProgress" hidden></div>
+    <div id="liftSessions" hidden></div>
     <div class="export-btns stats-export" id="statsExport"></div>
   </div>
 </div>
@@ -2126,7 +2154,13 @@ function renderToday() {
     const next = heavy.nextDay ? fmtDow(heavy.nextDay).slice(0, 3) : '';
     heavyRow = row('heavy', 'later', todayRing(0, 0, '', next.toUpperCase() || '–'), 'HEAVY', `Next lift day${next ? ': ' + next : ''}`, 'openHeavySession()');
   } else if (heavy.doneToday) {
-    heavyRow = row('heavy', 'done', todayRing(1, 1), 'HEAVY', 'Done today', 'openHeavySession()');
+    // What was lifted: each lift's work sets, newest finished session today; tap for the whole session on Stats
+    const sess = heavyHistory(heavySessions.filter(r => r.date === heavy.today && r.finishedAt), heavySets)[0];
+    const lifts = sess ? liftSessionLifts(sess.session, sess.sets).lifts : [];
+    heavyRow = row('heavy', lifts.length ? 'done has-sum' : 'done', todayRing(1, 1), 'HEAVY', 'Done today', 'openHeavySession()');
+    if (lifts.length) heavyRow = `${heavyRow}<button class="today-heavy-sum" onclick="openLiftSession('${esc(sess.session.id)}')" aria-label="Today's lifts, open in Stats">`
+      + lifts.map(l => `<span class="l"><span>${h(l.label)}</span><span>${h(hsSetsText(l.work))}</span></span>`).join('')
+      + `<span class="more">Full session ›</span></button>`;
   } else {
     const tot = hsTotals(hsPlan()), d = tot.all - tot.left;
     heavyRow = row('heavy', heavy.active ? 'active' : '', todayRing(d, tot.all, 'var(--accent2)'), 'HEAVY',
@@ -4293,10 +4327,12 @@ function renderProgress() {
   }[statsFilter];
   document.getElementById('statsProgress').hidden = lift;
   document.getElementById('liftProgress').hidden = !lift;
+  document.getElementById('liftSessions').hidden = !lift;
   if (lift) {
     Object.values(charts).forEach(c => c && c.destroy());
     charts = {};
     renderLiftProgress();
+    renderLiftSessions();
     return;
   }
   if (liftChart) { liftChart.destroy(); liftChart = null; }
@@ -4797,6 +4833,63 @@ function renderLiftProgress() {
     },
     plugins: [variantBandsPlugin],
   });
+}
+
+// ── Lift sessions: every heavy session, newest first, each lift's work sets; tap for warm-ups and the note ──
+const LS_PAGE = 10;
+let lsShown = LS_PAGE;
+const lsOpen = new Set(); // open cards survive a re-render (sync)
+
+// One session's lifts in the order done: [{ ex, label, work, warm, prs, reset }]. Warm-up-only exercises (squat prep) go under warm
+function liftSessionLifts(session, sets) {
+  const exs = [];
+  sets.forEach(s => { if (!exs.includes(s.exercise)) exs.push(s.exercise); });
+  const lifts = [], prep = [];
+  exs.forEach(ex => {
+    const mine = sets.filter(s => s.exercise === ex), work = mine.filter(s => s.kind !== 'warmup'), warm = mine.filter(s => s.kind === 'warmup');
+    if (!work.length) { prep.push(...warm); return; }
+    const prs = liftPRs(ex, heavySets), got = {};
+    work.forEach(s => { const pr = prs[s.id]; if (pr?.e1rm) got.e1rm = Math.max(got.e1rm ?? 0, pr.e1rm.value); if (pr?.weight) got.weight = Math.max(got.weight ?? 0, pr.weight.value); });
+    lifts.push({ ex, label: heavyLabel(ex), work, warm, prs: got, reset: outcome(ex, sets)?.kind === 'reset' });
+  });
+  return { lifts, prep };
+}
+
+function liftSessionLine(l) {
+  const flags = [l.prs.e1rm != null && `Best e1RM ${fmtKg(l.prs.e1rm)} kg`, l.prs.weight != null && `Heaviest ${fmtKg(l.prs.weight)} kg`].filter(Boolean).join(' · ');
+  return `<div class="ls-lift"><span>${h(l.label)}</span><span>${h(hsSetsText(l.work))}${l.work[0].boxHeightCm != null ? ` · ${l.work[0].boxHeightCm} cm box` : ''}`
+    + `${flags ? `<small>${h(flags)}</small>` : ''}${l.reset ? '<small class="reset">Missed → reset</small>' : ''}</span></div>`;
+}
+
+function liftSessionCard({ session, sets }, today) {
+  const { lifts, prep } = liftSessionLifts(session, sets);
+  const open = !session.finishedAt && session.source === 'app';
+  const when = session.date === today ? 'Today' : session.date === addDaysKey(today, -1) ? 'Yesterday' : `${fmtDow(session.date).slice(0, 3)} ${fmtDate(session.date)}`;
+  const mins = session.startedAt && session.finishedAt ? Math.round((Date.parse(session.finishedAt) - Date.parse(session.startedAt)) / 60000) : null;
+  const meta = [session.day ? `${session.day[0].toUpperCase()}${session.day.slice(1)} day` : '', open ? 'in progress' : mins > 0 ? `${mins} min` : ''].filter(Boolean).join(' · ');
+  const warm = [prep.length && `<div class="ls-lift"><span>Squat prep</span><span>${h(prep.map(s => `${heavyLabel(s.exercise)} ${s.seconds != null ? `${s.seconds} s` : `× ${s.reps ?? '–'}`}`).join(' · '))}</span></div>`,
+    ...lifts.filter(l => l.warm.length).map(l => `<div class="ls-lift"><span>${h(l.label)}</span><span>Warm-up ${h(hsSetsText(l.warm))}</span></div>`)].filter(Boolean).join('');
+  const more = warm || session.note ? `<div class="ls-more">${warm || '<div class="ls-lift"><span></span><span>No warm-ups logged</span></div>'}${session.note ? `<div class="ls-note">${h(session.note)}</div>` : ''}</div>` : '';
+  return `<details class="ls-card${open ? ' open-now' : ''}" data-session="${h(session.id)}"${lsOpen.has(session.id) ? ' open' : ''} ontoggle="lsOpen[this.open ? 'add' : 'delete'](this.dataset.session)">
+    <summary><div class="ls-top"><span>${h(when)}</span><span>${h(meta)}</span></div>${lifts.map(liftSessionLine).join('') || '<div class="ls-lift"><span></span><span>Warm-ups only</span></div>'}</summary>${more}</details>`;
+}
+
+function renderLiftSessions() {
+  const el = document.getElementById('liftSessions');
+  const all = heavyHistory(heavySessions, heavySets);
+  if (!all.length) { el.innerHTML = ''; return; }
+  const today = localDateKey(new Date());
+  el.innerHTML = `<div class="ls-head">Sessions</div><div class="ls-list">${all.slice(0, lsShown).map(x => liftSessionCard(x, today)).join('')}</div>`
+    + (all.length > lsShown ? `<button class="ls-show" onclick="lsShown += ${LS_PAGE}; renderLiftSessions()">Show more · ${all.length - lsShown} older</button>` : '');
+}
+
+// From Today: Stats → Lift, with that session open at the top of the list
+function openLiftSession(id) {
+  lsOpen.add(id);
+  statsFilter = 'lift';
+  try { localStorage.setItem(STATS_FILTER_KEY, 'lift'); } catch (e) {}
+  showView('Stats');
+  document.querySelector(`#liftSessions [data-session="${id}"]`)?.scrollIntoView({ block: 'start' });
 }
 
 // One row per set, in heavy_sets' columns
