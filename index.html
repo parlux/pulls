@@ -236,6 +236,8 @@
   .hs-spark { width: 100%; height: 56px; display: block; overflow: visible; }
   .hs-spark polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
   .hs-spark circle { fill: var(--accent); } .hs-spark circle.reset { fill: var(--accent2); }
+  .hs-spark line.box { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+  .hs-spark-box { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .hs-spark-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: -4px; }
   .hs-hist-list { display: flex; flex-direction: column; gap: 6px; }
   .hs-hist { display: grid; grid-template-columns: 58px 1fr; gap: 8px; font-size: 14px; padding: 6px 0; border-top: 1px solid var(--border); }
@@ -430,6 +432,7 @@
   .lift-legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin: 0 0 14px; }
   .lift-legend span::before { content: ''; display: inline-block; width: 14px; height: 0; margin-right: 5px; vertical-align: middle; border-top: 2px solid #e8a020; }
   .lift-legend .w::before { border-top: 1.5px dashed #85828a; }
+  .lift-legend .a::before { border-top: 2px dotted #e8a020; }
   .lift-legend .r::before { width: 0; border: 5px solid transparent; border-top: 7px solid #d63a2f; border-bottom: 0; }
   .page-head { display: flex; align-items: center; gap: 8px; margin: -6px 0 14px -8px; font-family: var(--font-display); font-size: 22px; letter-spacing: 1.5px; }
   .page-back { width: 40px; height: 40px; border: none; background: none; color: var(--text); font-size: 30px; line-height: 1; cursor: pointer; }
@@ -1820,8 +1823,9 @@ const HEAVY_PROGRAM = {
     'standing-press': { family: 'press',    label: 'Standing press', sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'upper', alt: 'seated-press' },
     'box-squat':      { family: 'squat',    label: 'Box squat',      sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'squat', alt: 'back-squat',
                         // Climb until a session's best e1RM reaches goalE1rmKg at a box height, then lower the box stepCm,
-                        // drop the weight dropPct, and climb again
-                        box: { startCm: 64, stepCm: 2, goalE1rmKg: 65, dropPct: 0.10 } },
+                        // drop the weight dropPct, and climb again. Stats also show e1RM adjusted to startCm, each cm lower
+                        // counting adjPctPerCm % more (a modelled number, not a lift)
+                        box: { startCm: 64, stepCm: 2, goalE1rmKg: 65, dropPct: 0.10, adjPctPerCm: 1.5 } },
     'back-squat':     { family: 'squat',    label: 'Back squat',     sets: [5, 5, '5+'], incKg: 1, doubleOn10: true,  warmup: 'squat', alt: 'box-squat' },
     'deadlift':       { family: 'deadlift', label: 'Deadlift',       sets: ['5+'],       incKg: 2, doubleOn10: false, warmup: 'deadlift' },
     'chin-up':        { family: 'chin',     label: 'Chin-ups',       sets: ['6-8', '6-8'], progress: 'band' },
@@ -1995,51 +1999,81 @@ function warmups(ex, workKg, P = HP) {
 // Estimated 1-rep max (Epley), counting at most 12 reps; the same as training_log's e1rm_kg
 const e1rm = (kg, reps) => kg > 0 && reps >= 1 ? Math.round(kg * (1 + Math.min(reps, 12) / 30) * 10) / 10 : null;
 
+// A set's box height; a box squat without one was at the starting box (as nextTarget counts it)
+const boxOf = (ex, s) => s.boxHeightCm ?? HEAVY_PROGRAM.lifts[ex]?.box?.startCm ?? null;
+
+// A box squat e1RM as if done at the starting box: each cm lower counts adjPctPerCm % more. None for other lifts
+// or a set without a box height.
+function depthAdj(ex, e, boxCm) {
+  const box = HEAVY_PROGRAM.lifts[ex]?.box;
+  if (!box || e == null || boxCm == null) return null;
+  return Math.round(e * (1 + box.adjPctPerCm * (box.startCm - boxCm) / 100) * 10) / 10;
+}
+
 // One exercise's sessions (newest first) with each session's work sets, best e1RM and top weight, plus its bests.
-// Variants are separate exercises (box squat is not back squat).
+// Variants are separate exercises (box squat is not back squat). Box squats also get each session's depth-adjusted
+// e1RM (adj), the best of those, and the lowest box with the first date it was used.
 function liftStats(ex, history) {
   const sessions = history.map(({ session, sets }) => {
     const work = workSets(sets, ex);
     if (!work.length) return null;
     const es = work.map(s => e1rm(s.weightKg, s.reps)).filter(v => v != null);
+    const adjs = work.map(s => depthAdj(ex, e1rm(s.weightKg, s.reps), boxOf(ex, s))).filter(v => v != null);
     const kgs = work.map(s => s.weightKg).filter(v => v > 0);
     return { date: session.date, sessionId: session.id, sets: work, e1rm: es.length ? Math.max(...es) : null,
-      topKg: kgs.length ? Math.max(...kgs) : null, boxHeightCm: work.find(s => s.boxHeightCm != null)?.boxHeightCm ?? null,
+      adj: adjs.length ? Math.max(...adjs) : null,
+      topKg: kgs.length ? Math.max(...kgs) : null, boxHeightCm: boxOf(ex, work.find(s => s.boxHeightCm != null) || {}),
       outcome: outcome(ex, sets) };
   }).filter(Boolean);
   // Ties go to the first time it was done
   const best = key => sessions.reduce((b, s) => s[key] != null && (!b || s[key] >= b.value) ? { value: s[key], date: s.date } : b, null);
-  return { sessions, bestE1rm: best('e1rm'), heaviest: best('topKg') };
+  const lowestBox = sessions.reduce((b, s) => s.boxHeightCm != null && (!b || s.boxHeightCm <= b.value) ? { value: s.boxHeightCm, date: s.date } : b, null);
+  return { sessions, bestE1rm: best('e1rm'), heaviest: best('topKg'), bestAdj: best('adj'), lowestBox };
 }
 
-// New bests among one exercise's work and last sets, in the order they were done: { [setId]: { e1rm?, weight? } },
-// each { value, prev }. A set only counts when it beats every earlier set, so the first session sets none.
+// The sets a set at boxCm is judged against: those done at that box or lower (as hard or harder). The first time at a
+// new depth there are none, so it's judged against all of them (every one easier). Without a box height, all of them.
+function depthPool(list, boxCm) {
+  if (boxCm == null) return list;
+  const deep = list.filter(p => p.boxHeightCm != null && p.boxHeightCm <= boxCm);
+  return deep.length ? deep : list;
+}
+
+// New bests among one exercise's work and last sets, in the order they were done:
+// { [setId]: { e1rm?, weight?, deeper? } }, each { value, prev }. A set counts when it beats every earlier set at its
+// box height or lower (depthPool); e1rm and weight carry `at` (the box) when it's a best only at that depth.
+// deeper marks the first set at a box lower than any before. The first session sets none.
 function liftPRs(ex, sets) {
   const key = s => `${s.date || ''} ${s.timestamp || ''} ${String(s.position ?? 0).padStart(5, '0')}`;
   const list = sets.filter(s => s.exercise === ex && (s.kind === 'work' || s.kind === 'amrap') && e1rm(s.weightKg, s.reps) != null)
     .sort((a, b) => key(a).localeCompare(key(b)));
-  const out = {};
-  let bestE = null, bestKg = null;
+  const out = {}, seen = [];
   const first = list[0]?.sessionId;
   list.forEach(s => {
-    const e = e1rm(s.weightKg, s.reps), pr = {};
-    if (s.sessionId === first) bestE = bestKg = null; // nothing to beat until a session before this one
-    if (bestE != null && e > bestE) pr.e1rm = { value: e, prev: bestE };
-    if (bestKg != null && s.weightKg > bestKg) pr.weight = { value: s.weightKg, prev: bestKg };
-    if (pr.e1rm || pr.weight) out[s.id] = pr;
-    bestE = Math.max(bestE ?? e, e);
-    bestKg = Math.max(bestKg ?? s.weightKg, s.weightKg);
+    const e = e1rm(s.weightKg, s.reps), box = boxOf(ex, s);
+    if (s.sessionId !== first) { // nothing to beat until a session before this one
+      const pool = depthPool(seen, box), pr = {};
+      const best = k => Math.max(...pool.map(p => p[k])), top = k => Math.max(...seen.map(p => p[k]));
+      if (e > best('e')) pr.e1rm = { value: e, prev: best('e'), ...(e > top('e') ? {} : { at: box }) };
+      if (s.weightKg > best('weightKg')) pr.weight = { value: s.weightKg, prev: best('weightKg'), ...(s.weightKg > top('weightKg') ? {} : { at: box }) };
+      const boxes = seen.map(p => p.boxHeightCm).filter(v => v != null);
+      if (box != null && boxes.length && box < Math.min(...boxes)) pr.deeper = { value: box, prev: Math.min(...boxes) };
+      if (pr.e1rm || pr.weight || pr.deeper) out[s.id] = pr;
+    }
+    seen.push({ e, weightKg: s.weightKg, boxHeightCm: box });
   });
   return out;
 }
 
-// Fewest reps at kg whose e1RM beats every earlier work or last set of the lift: { reps, best }.
+// Fewest reps at kg whose e1RM beats every earlier work or last set of the lift at boxCm or lower (depthPool):
+// { reps, best, at? }, `at` when that's a best only at this depth.
 // None when the lift has no earlier session (nothing to beat yet) or it would take more than 12 reps (the e1RM cap).
-function prTarget(ex, sets, kg, sessionId) {
+function prTarget(ex, sets, kg, sessionId, boxCm = null) {
   const list = sets.filter(s => s.exercise === ex && (s.kind === 'work' || s.kind === 'amrap') && e1rm(s.weightKg, s.reps) != null);
   if (!(kg > 0) || !list.some(s => s.sessionId !== sessionId)) return null;
-  const best = Math.max(...list.map(s => e1rm(s.weightKg, s.reps)));
-  for (let r = 1; r <= 12; r++) if (e1rm(kg, r) > best) return { reps: r, best };
+  const es = l => l.map(s => e1rm(s.weightKg, s.reps));
+  const best = Math.max(...es(depthPool(list.map(s => ({ ...s, boxHeightCm: boxOf(ex, s) })), boxCm))), top = Math.max(...es(list));
+  for (let r = 1; r <= 12; r++) if (e1rm(kg, r) > best) return { reps: r, best, ...(e1rm(kg, r) > top ? {} : { at: boxCm }) };
   return null;
 }
 // ─── END HEAVY PROGRAM ────────────────────────────────────────────────────────
@@ -2573,7 +2607,7 @@ function hsHistory() {
   return heavyHistory(heavySessions.filter(r => r.id !== id), heavySets.filter(s => s.sessionId !== id));
 }
 
-// e1RM over the last sessions, oldest to newest; resets in red
+// e1RM over the last sessions, oldest to newest; resets in red, box height changes as dashed lines
 function hsSparkHtml(sessions) {
   const pts = sessions.filter(s => s.e1rm != null).slice(0, 12).reverse();
   if (pts.length < 2) return '';
@@ -2581,45 +2615,54 @@ function hsSparkHtml(sessions) {
   const vs = pts.map(p => p.e1rm), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
   const xy = pts.map((p, i) => [pad + i * (W - 2 * pad) / (pts.length - 1), H - pad - (p.e1rm - lo) * (H - 2 * pad) / span]);
   const dots = xy.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i === xy.length - 1 ? 4 : 3}" class="${pts[i].outcome?.kind === 'reset' ? 'reset' : ''}"/>`).join('');
+  const moves = pts.map((p, i) => i && p.boxHeightCm != null && pts[i - 1].boxHeightCm != null && p.boxHeightCm !== pts[i - 1].boxHeightCm ? i : null).filter(i => i != null);
+  const lines = moves.map(i => { const x = ((xy[i - 1][0] + xy[i][0]) / 2).toFixed(1); return `<line class="box" x1="${x}" x2="${x}" y1="0" y2="${H}"/>`; }).join('');
+  const boxes = moves.length ? `<div class="hs-spark-box">┆ box ${moves.map(i => `${pts[i - 1].boxHeightCm} → ${pts[i].boxHeightCm} cm`).join(', ')}</div>` : '';
   return `<svg class="hs-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="e1RM over the last ${pts.length} sessions">
-    <polyline points="${xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}"/>${dots}</svg>
-    <div class="hs-spark-axis"><span>${fmtDate(pts[0].date)} · ${fmtKg(pts[0].e1rm)}</span><span>${fmtKg(pts[pts.length - 1].e1rm)} · ${fmtDate(pts[pts.length - 1].date)}</span></div>`;
+    ${lines}<polyline points="${xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}"/>${dots}</svg>
+    <div class="hs-spark-axis"><span>${fmtDate(pts[0].date)} · ${fmtKg(pts[0].e1rm)}</span><span>${fmtKg(pts[pts.length - 1].e1rm)} · ${fmtDate(pts[pts.length - 1].date)}</span></div>${boxes}`;
 }
 
 function hsInfoHtml(blk) {
   const st = liftStats(blk.exercise, hsHistory());
   const title = `<div class="hs-sheet-title">${h(blk.label)} · history</div>`;
   if (!st.sessions.length) return `${title}<p class="hs-note">No ${h(blk.label.toLowerCase())} sessions yet.</p>`;
+  const depth = st.bestAdj ? `
+      <div><span class="input-lbl">Best at ${HEAVY_PROGRAM.lifts[blk.exercise].box.startCm} cm equiv.</span><b>${fmtKg(st.bestAdj.value)} kg</b><small>${fmtDate(st.bestAdj.date)}</small></div>
+      <div><span class="input-lbl">Lowest box</span><b>${st.lowestBox.value} cm</b><small>since ${fmtDate(st.lowestBox.date)}</small></div>` : '';
   const bests = hsBarbell(blk) && st.bestE1rm ? `<div class="hs-bests">
       <div><span class="input-lbl">Best e1RM</span><b>${fmtKg(st.bestE1rm.value)} kg</b><small>${fmtDate(st.bestE1rm.date)}</small></div>
-      <div><span class="input-lbl">Heaviest</span><b>${fmtKg(st.heaviest.value)} kg</b><small>${fmtDate(st.heaviest.date)}</small></div></div>
+      <div><span class="input-lbl">Heaviest</span><b>${fmtKg(st.heaviest.value)} kg</b><small>${fmtDate(st.heaviest.date)}</small></div>${depth}</div>
       ${hsSparkHtml(st.sessions)}` : '';
   const rows = st.sessions.slice(0, 5).map(s => {
     const reset = s.outcome?.kind === 'reset';
-    const extra = [s.boxHeightCm != null ? `${s.boxHeightCm} cm box` : '', s.e1rm != null ? `e1RM ${fmtKg(s.e1rm)}` : ''].filter(Boolean).join(' · ');
+    const adj = s.adj != null && s.adj !== s.e1rm ? ` (${fmtKg(s.adj)} adj.)` : '';
+    const extra = [s.boxHeightCm != null ? `${s.boxHeightCm} cm box` : '', s.e1rm != null ? `e1RM ${fmtKg(s.e1rm)}${adj}` : ''].filter(Boolean).join(' · ');
     return `<div class="hs-hist${reset ? ' reset' : ''}"><span class="d">${fmtDate(s.date)}</span>
       <span class="s">${h(hsSetsText(s.sets))}${extra ? `<small>${h(extra)}${reset ? ' · <i>missed → reset</i>' : ''}</small>` : reset ? '<small><i>missed → reset</i></small>' : ''}</span></div>`;
   }).join('');
   return `${title}${bests}<div class="hs-hist-list">${rows}</div>`;
 }
 
-// New bests set this session for one lift: the best e1RM and heaviest weight, each against the best before today
-function hsSessionPRs(blk, prs) {
+// New bests set this session for one lift: the best e1RM, heaviest weight and lowest box, each against before today
+function hsSessionPRs(blk, prs) { return mergePRs(Object.values(blk.done).map(x => prs[x.id])); }
+function mergePRs(list) {
   const out = {};
-  Object.values(blk.done).forEach(x => {
-    const pr = prs[x.id];
-    if (!pr) return;
-    ['e1rm', 'weight'].forEach(k => {
-      if (!pr[k]) return;
-      if (!out[k]) out[k] = { ...pr[k] };
-      else { out[k].value = Math.max(out[k].value, pr[k].value); out[k].prev = Math.min(out[k].prev, pr[k].prev); }
-    });
-  });
+  list.filter(Boolean).forEach(pr => ['e1rm', 'weight', 'deeper'].forEach(k => {
+    if (!pr[k]) return;
+    const o = out[k], lower = k === 'deeper';
+    if (!o) { out[k] = { ...pr[k] }; return; }
+    const prev = lower ? Math.max(o.prev, pr[k].prev) : Math.min(o.prev, pr[k].prev);
+    if (lower ? pr[k].value < o.value : pr[k].value > o.value) out[k] = { ...pr[k] };
+    out[k].prev = prev;
+  }));
   return out;
 }
 
-const hsPRText = pr => [pr.e1rm && `New best e1RM: <b>${fmtKg(pr.e1rm.value)} kg</b> (+${fmtKg(pr.e1rm.value - pr.e1rm.prev)})`,
-  pr.weight && `${pr.e1rm ? 'Heaviest yet' : 'Heaviest yet:'} <b>${fmtKg(pr.weight.value)} kg</b> (+${fmtKg(pr.weight.value - pr.weight.prev)})`].filter(Boolean).join(' · ');
+const hsAt = x => x.at != null ? ` at ${x.at} cm` : '';
+const hsPRText = pr => [pr.e1rm && `New best e1RM${hsAt(pr.e1rm)}: <b>${fmtKg(pr.e1rm.value)} kg</b> (+${fmtKg(pr.e1rm.value - pr.e1rm.prev)})`,
+  pr.weight && `Heaviest yet${hsAt(pr.weight)}${pr.e1rm ? '' : ':'} <b>${fmtKg(pr.weight.value)} kg</b> (+${fmtKg(pr.weight.value - pr.weight.prev)})`,
+  pr.deeper && `Lowest box yet: <b>${pr.deeper.value} cm</b> (−${pr.deeper.prev - pr.deeper.value})`].filter(Boolean).join(' · ');
 
 function hsMenuHtml(plan) {
   if (!hsMenu) return '';
@@ -2750,7 +2793,7 @@ function hsSummaryHtml(plan) {
       const load = blk.family === 'chin' ? (x.band ? hsBandText(x.band) : 'No band') : blk.family === 'row' ? fmtRingPos(x.ringHeightCm, x.ringFeetCm, 'heels') : `${fmtKg(x.weightKg)} kg`;
       return `${load} × ${x.reps}${x.kind === 'amrap' ? ' (last)' : ''}`;
     }).join(', ');
-    return `<div class="hs-sum-lift"><div class="hs-sum-name">${h(blk.label)}</div><div class="hs-sum-sets">${h(sets)}</div>${pr.e1rm || pr.weight ? `<div class="hs-pr">${hsPRText(pr)}</div>` : ''}${hsResultHtml(blk)}</div>`;
+    return `<div class="hs-sum-lift"><div class="hs-sum-name">${h(blk.label)}</div><div class="hs-sum-sets">${h(sets)}</div>${pr.e1rm || pr.weight || pr.deeper ? `<div class="hs-pr">${hsPRText(pr)}</div>` : ''}${hsResultHtml(blk)}</div>`;
   }).join('');
   return `<div class="hs-body hs-summary">
       ${tot.left ? `<div class="hs-ask">${tot.left} set${tot.left === 1 ? '' : 's'} not done</div>` : ''}
@@ -2859,10 +2902,10 @@ function hsPanelHtml(plan, cur, blk) {
   const unit = prop === 'seconds' ? 's' : v === 1 ? 'rep' : 'reps';
   if (slot.kind === 'amrap') {
     const nums = Array.from({ length: HS_GRID_MAX }, (_, i) => i + 1);
-    const tgt = barbell ? prTarget(slot.exercise, heavySets, d.weightKg, activeHeavySession()?.id) : null;
+    const tgt = barbell ? prTarget(slot.exercise, heavySets, d.weightKg, activeHeavySession()?.id, blk.boxHeightCm != null ? d.boxHeightCm : null) : null;
     const grid = nums.map(n => `<button class="${n === v ? 'active' : ''}${n < 5 ? ' low' : ''}${tgt && n === tgt.reps ? ' pr' : ''}" onclick="hsSetDraft('reps', ${n})">${n}</button>`).join('')
       + `<button class="more${v > HS_GRID_MAX ? ' active' : ''}" onclick="hsSetDraft('reps', ${Math.max(v, HS_GRID_MAX) + 1})">${v > HS_GRID_MAX ? v : `${HS_GRID_MAX}+`}</button>`;
-    const tgtLine = tgt ? `<div class="hs-pr-target">New e1RM best at <b>${tgt.reps} ${tgt.reps === 1 ? 'rep' : 'reps'}</b> · best ${fmtKg(tgt.best)} kg</div>` : '';
+    const tgtLine = tgt ? `<div class="hs-pr-target">New e1RM best${tgt.at != null ? ` for ${tgt.at} cm` : ''} at <b>${tgt.reps} ${tgt.reps === 1 ? 'rep' : 'reps'}</b> · best ${fmtKg(tgt.best)} kg</div>` : '';
     return `${head}${load}${tgtLine}<div class="hs-grid">${grid}</div>
       <button class="card-log-btn hs-log" id="hsLogBtn" onclick="hsLog()">DONE · ${v} ${unit.toUpperCase()}</button>`;
   }
@@ -2900,7 +2943,7 @@ function renderHeavySession() {
   const rows = blk.slots.map(slot => {
     const logged = blk.done[slot.pos];
     const pr = logged && prs[logged.id];
-    const chip = !pr ? '' : pr.e1rm ? '<span class="pr-chip">E1RM PR</span>' : '<span class="pr-chip vol">KG PR</span>';
+    const chip = !pr ? '' : pr.e1rm ? '<span class="pr-chip">E1RM PR</span>' : pr.weight ? '<span class="pr-chip vol">KG PR</span>' : '<span class="pr-chip vol">DEPTH PR</span>';
     const skipped = !logged && blk.skips.has(slot.pos);
     const now = cur && cur.blk.b === blk.b && cur.slot.pos === slot.pos;
     const name = slot.exercise !== blk.exercise ? slot.label : slot.kind === 'warmup' ? 'Warm-up' : slot.kind === 'amrap' ? 'Last set' : 'Work';
@@ -4734,6 +4777,18 @@ function renderLiftProgress() {
     const ep = pts.filter(p => p.e1rm != null);
     const d = ep.length > 1 ? Math.round((ep[ep.length - 1].e1rm - ep[0].e1rm) * 10) / 10 : null;
     const reset = p => p.outcome?.kind === 'reset';
+    // Box squats: shade each run at one box height, and draw the depth-adjusted e1RM once the box has moved
+    const box = HEAVY_PROGRAM.lifts[liftEx]?.box;
+    const boxRuns = [];
+    if (box) pts.forEach(p => {
+      const run = boxRuns[boxRuns.length - 1], cm = p.boxHeightCm ?? box.startCm, x = dayNum(p.date);
+      if (run && run.cm === cm) run.end = x;
+      else boxRuns.push({ cm, variant: `${cm} cm`, color: RING_SHADES[Math.abs(Math.round((box.startCm - cm) / box.stepCm)) % RING_SHADES.length], start: x, end: x });
+    });
+    const showAdj = box && new Set(st.sessions.map(p => p.boxHeightCm ?? box.startCm)).size > 1 && pts.some(p => p.adj != null);
+    const depthKpis = box && st.bestAdj ? `
+        <div class="kpi"><span class="focus-lbl">Best at ${box.startCm} cm equiv.</span><b>${fmtKg(st.bestAdj.value)}</b><span>kg · ${fmtDate(st.bestAdj.date)} · ${box.adjPctPerCm}%/cm</span></div>
+        <div class="kpi"><span class="focus-lbl">Lowest box</span><b>${st.lowestBox.value}</b><span>cm · since ${fmtDate(st.lowestBox.date)}</span></div>` : '';
     el.innerHTML = `${pills}${strip}
       <div class="focus-head">
         <div><div class="focus-lbl">${h(label)} · e1RM</div>
@@ -4742,14 +4797,18 @@ function renderLiftProgress() {
       </div>
       <div class="lift-headline" id="liftHeadline">e1RM ${fmtKg(latest.e1rm)} kg · best ${fmtKg(st.bestE1rm.value)}${d == null ? '' : ` · ${d > 0 ? '+' : ''}${fmtKg(d)} kg over ${rangeLbl}`}</div>
       <div class="focus-chart"><canvas id="liftChart"></canvas></div>
-      <div class="lift-legend"><span class="e">e1RM</span><span class="w">Top weight</span>${pts.some(reset) ? '<span class="r">Reset</span>' : ''}</div>
+      <div class="lift-legend"><span class="e">e1RM</span>${showAdj ? `<span class="a">At ${box.startCm} cm equiv.</span>` : ''}<span class="w">Top weight</span>${pts.some(reset) ? '<span class="r">Reset</span>' : ''}</div>
       <div class="kpis">
         <div class="kpi"><span class="focus-lbl">Best e1RM</span><b>${fmtKg(st.bestE1rm.value)}</b><span>kg · ${fmtDate(st.bestE1rm.date)}</span></div>
         <div class="kpi"><span class="focus-lbl">Heaviest</span><b>${fmtKg(st.heaviest.value)}</b><span>kg · ${fmtDate(st.heaviest.date)}</span></div>
         <div class="kpi"><span class="focus-lbl">Last session</span><b>${fmtKg(latest.topKg)}</b><span>${h(hsSetsText(latest.sets))}${latest.boxHeightCm != null ? ` · ${latest.boxHeightCm} cm box` : ''}</span></div>
-        <div class="kpi"><span class="focus-lbl">Sessions</span><b>${pts.length}</b><span>${liftRange === 'all' ? 'all time' : `in ${rangeLbl}`}</span></div>
+        <div class="kpi"><span class="focus-lbl">Sessions</span><b>${pts.length}</b><span>${liftRange === 'all' ? 'all time' : `in ${rangeLbl}`}</span></div>${depthKpis}
       </div>`;
-    const kgs = pts.flatMap(p => [p.e1rm, p.topKg]).filter(v => v != null);
+    const kgs = pts.flatMap(p => [p.e1rm, p.topKg, showAdj ? p.adj : null]).filter(v => v != null);
+    const adjSet = showAdj ? [{
+      data: pts.map(p => ({ x: dayNum(p.date), y: p.adj })),
+      borderColor: '#e8a020aa', borderWidth: 1.6, borderDash: [2, 3], tension: 0.2, pointRadius: 0, pointHoverRadius: 3, spanGaps: true,
+    }] : [];
     liftChart = new Chart(document.getElementById('liftChart'), {
       type: 'line',
       data: { datasets: [{
@@ -4765,14 +4824,15 @@ function renderLiftProgress() {
       }, {
         data: pts.map(p => ({ x: dayNum(p.date), y: p.topKg })),
         borderColor: '#85828a88', borderWidth: 1.4, borderDash: [4, 3], tension: 0.2, pointRadius: 0, pointHoverRadius: 3, spanGaps: true,
-      }] },
+      }, ...adjSet] },
       options: {
         responsive: true, maintainAspectRatio: false, parsing: true,
-        plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: {
+        plugins: { legend: { display: false }, ...(box ? { variantBands: { runs: boxRuns } } : {}), tooltip: { ...tooltip, callbacks: {
           title: items => fmtDate(pts[items[0].dataIndex].date),
           label: item => {
             const p = pts[item.dataIndex];
-            return item.datasetIndex === 0 ? `e1RM ${fmtKg(p.e1rm)} kg${reset(p) ? ' · missed, reset' : ''}` : `${hsSetsText(p.sets)}`;
+            return item.datasetIndex === 0 ? `e1RM ${fmtKg(p.e1rm)} kg${p.boxHeightCm != null ? ` · ${p.boxHeightCm} cm box` : ''}${reset(p) ? ' · missed, reset' : ''}`
+              : item.datasetIndex === 2 ? `${fmtKg(p.adj)} kg at ${box.startCm} cm equiv.` : `${hsSetsText(p.sets)}`;
           },
         } } },
         scales: {
@@ -4781,6 +4841,7 @@ function renderLiftProgress() {
             afterFit: sc => { sc.width = 30; }, grid: { color: '#1c1c20' }, border: { display: false } },
         },
       },
+      plugins: box ? [variantBandsPlugin] : [],
     });
     return;
   }
@@ -4848,15 +4909,15 @@ function liftSessionLifts(session, sets) {
   exs.forEach(ex => {
     const mine = sets.filter(s => s.exercise === ex), work = mine.filter(s => s.kind !== 'warmup'), warm = mine.filter(s => s.kind === 'warmup');
     if (!work.length) { prep.push(...warm); return; }
-    const prs = liftPRs(ex, heavySets), got = {};
-    work.forEach(s => { const pr = prs[s.id]; if (pr?.e1rm) got.e1rm = Math.max(got.e1rm ?? 0, pr.e1rm.value); if (pr?.weight) got.weight = Math.max(got.weight ?? 0, pr.weight.value); });
+    const prs = liftPRs(ex, heavySets), got = mergePRs(work.map(s => prs[s.id]));
     lifts.push({ ex, label: heavyLabel(ex), work, warm, prs: got, reset: outcome(ex, sets)?.kind === 'reset' });
   });
   return { lifts, prep };
 }
 
 function liftSessionLine(l) {
-  const flags = [l.prs.e1rm != null && `Best e1RM ${fmtKg(l.prs.e1rm)} kg`, l.prs.weight != null && `Heaviest ${fmtKg(l.prs.weight)} kg`].filter(Boolean).join(' · ');
+  const { e1rm: e, weight: w, deeper: d } = l.prs;
+  const flags = [e && `Best e1RM${hsAt(e)} ${fmtKg(e.value)} kg`, w && `Heaviest${hsAt(w)} ${fmtKg(w.value)} kg`, d && `Lowest box ${d.value} cm`].filter(Boolean).join(' · ');
   return `<div class="ls-lift"><span>${h(l.label)}</span><span>${h(hsSetsText(l.work))}${l.work[0].boxHeightCm != null ? ` · ${l.work[0].boxHeightCm} cm box` : ''}`
     + `${flags ? `<small>${h(flags)}</small>` : ''}${l.reset ? '<small class="reset">Missed → reset</small>' : ''}</span></div>`;
 }

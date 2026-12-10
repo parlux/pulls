@@ -154,4 +154,30 @@ check('prTarget: none when it needs more than 12 reps', P.prTarget('bench', sets
 check('prTarget: none in the first session of a lift', P.prTarget('bench', sets.filter(x => x.sessionId === sets[0].sessionId).map(x => ({ ...x })), 40, sets[0].sessionId) === null);
 check('prTarget: none for an unknown lift', P.prTarget('deadlift-x', sets, 40, 'today') === null);
 
+// ── Box depth: bests count against sets at the same box or lower; e1RM adjusted to 64 cm at 1.5%/cm ──
+reset();
+session('2026-03-02', [['box-squat', boxAt(64, five(50, 8))]]);   // 63.3
+session('2026-03-04', [['box-squat', boxAt(64, five(51, 6))]]);   // 61.2, heaviest 51
+session('2026-03-06', [['box-squat', boxAt(62, five(52, 6))]]);   // 60.7, 60.7, 62.4 — first time at 62 cm
+session('2026-03-09', [['box-squat', boxAt(62, five(47, 9))]]);   // 61.1 after the drop
+const dp = P.liftPRs('box-squat', sets);
+const s3 = sets.filter(x => x.date === '2026-03-06');
+check('depth: first set at 62 cm is a lowest-box best (−2) and heaviest overall; its e1RM doesn\'t beat 63.3',
+  dp[s3[0].id]?.deeper?.value === 62 && dp[s3[0].id].deeper.prev === 64 && dp[s3[0].id].weight?.value === 52 && dp[s3[0].id].weight.at === undefined && !dp[s3[0].id].e1rm, JSON.stringify(dp[s3[0].id]));
+check('depth: 52 × 6 at 62 cm is a best e1RM at 62 cm (62.4 over 60.7), not overall',
+  dp[s3[2].id]?.e1rm?.value === 62.4 && dp[s3[2].id].e1rm.prev === 60.7 && dp[s3[2].id].e1rm.at === 62 && !dp[s3[2].id].deeper, JSON.stringify(dp[s3[2].id]));
+check('depth: after the drop, 47 × 9 (61.1) sets nothing at 62 cm', sets.filter(x => x.date === '2026-03-09').every(x => !dp[x.id]));
+check('depthAdj: 62.4 at 62 cm → 64.3 at 64 cm; nothing for bench or without a box',
+  P.depthAdj('box-squat', 62.4, 62) === 64.3 && P.depthAdj('box-squat', 60, 64) === 60 && P.depthAdj('bench', 60, 62) === null && P.depthAdj('box-squat', 60, null) === null);
+const ds = P.liftStats('box-squat', P.heavyHistory(sessions, sets));
+check('liftStats: best adjusted e1RM 64.3 (Mar 6) beats the raw best 63.3; lowest box 62 since Mar 6',
+  ds.bestE1rm.value === 63.3 && ds.bestAdj.value === 64.3 && ds.bestAdj.date === '2026-03-06' && ds.lowestBox.value === 62 && ds.lowestBox.date === '2026-03-06', JSON.stringify([ds.bestAdj, ds.lowestBox]));
+const t62 = P.prTarget('box-squat', sets, 50, 'today', 62), t64 = P.prTarget('box-squat', sets, 50, 'today', 64);
+check('prTarget: 50 kg at 62 cm needs 8 reps (beats 62.4, a best for 62 cm); at 64 cm needs 9 (beats 63.3)',
+  t62?.reps === 8 && t62.best === 62.4 && t62.at === 62 && t64?.reps === 9 && t64.best === 63.3 && t64.at === undefined, JSON.stringify([t62, t64]));
+reset();
+session('2026-03-02', [['box-squat', five(50, 8)]]);
+session('2026-03-04', [['box-squat', boxAt(64, five(51, 9))]]);
+check('depth: box squats without a height count as 64 cm', P.liftPRs('box-squat', sets)[sets[5].id]?.e1rm?.prev === 63.3 && !P.liftPRs('box-squat', sets)[sets[5].id].deeper);
+
 done();

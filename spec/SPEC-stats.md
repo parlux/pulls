@@ -10,6 +10,8 @@ One **Stats** tab replaces Progress and History, with a program filter at the to
 
 > **Update 2026-12-09:** Lift gets a **Sessions** list under its charts: every heavy session, newest first (10 at a time, *Show more*), with each lift's work sets, box height, new bests and resets. Tap a session for its warm-ups, squat prep and note. On Today, a finished heavy row shows that session's lifts under it; tapping them opens Stats → Lift with that session open.
 
+> **Update 2026-12-10:** Box squat depth counts. A new best e1RM or heaviest weight only has to beat sets at the same box or lower (a set at a new lowest box is judged against everything, all of it easier), and says "at 62 cm" when it's a best only at that depth; the first set at a lower box is a **Lowest box yet** best (DEPTH PR chip). The rep target on the last set uses the same rule. Box squat also shows an e1RM adjusted to the starting box (64 cm), each cm lower counting 1.5% more (`box.adjPctPerCm`): a **Best at 64 cm equiv.** and a **Lowest box** tile, a dotted adjusted line once the box has moved, and the chart shaded by box height. The lift sheet's sparkline marks box changes. Raw e1RM and the box progression rule (goal 65, −2 cm, −10%) are unchanged.
+
 ## Structure
 
 `Stats` → segmented filter **Daily | Calf | Lift** (the last choice is remembered on this device), then two sections under that filter: **Progress** (charts) and **History** (the log list). An `All` option in the History section keeps today's combined list.
