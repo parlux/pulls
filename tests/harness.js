@@ -25,7 +25,8 @@ function serve(html) {
 }
 
 // tables: { tableName: [rows] } served on GET. Records every request; `online` toggles failures.
-async function openApp({ html, tables = {}, signedIn = true, viewport = { width: 390, height: 844 } } = {}) {
+// now: optional fixed time (e.g. '2026-12-14T08:00:00+11:00') for tests that need a particular day
+async function openApp({ html, tables = {}, signedIn = true, viewport = { width: 390, height: 844 }, now } = {}) {
   const server = await serve(html);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport, serviceWorkers: 'block', deviceScaleFactor: Number(process.env.SCALE) || 1 });
@@ -65,6 +66,7 @@ async function openApp({ html, tables = {}, signedIn = true, viewport = { width:
       localStorage.setItem('greyskull_sb_migrated_v1', '2026-01-01T00:00:00Z');
     });
   }
+  if (now) await page.clock.setFixedTime(new Date(now));
   const port = server.address().port;
   await page.goto(`http://localhost:${port}/`);
   await page.waitForFunction(() => document.getElementById('syncLabel')?.textContent.includes('✓'), null, { timeout: 15000 });

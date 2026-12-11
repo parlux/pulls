@@ -350,6 +350,21 @@
   .ring-height b { min-width: 52px; text-align: center; font-size: 15px; }
   .sheet-target.ring-height { flex-direction: column; align-items: stretch; gap: 6px; }
   .ring-pos { display: flex; align-items: center; gap: 10px; }
+  .stepper[hidden], .quick-reps[hidden] { display: none; }
+  .mix-steps .ring-pos { font-size: 15px; }
+  .mix-steps .ring-pos b { min-width: 52px; text-align: center; font-size: 22px; }
+  .mix-steps .ring-pos button { min-width: 48px; height: 44px; font-size: 18px; }
+  .mix-steps .dot, .mix-hist .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; vertical-align: middle; }
+  .sheet-target .mix-stage { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .mix-hist { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .mix-hist-stage { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin-top: 6px; }
+  .mix-hist-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .mix-hist-row .grow { flex: 1; color: var(--muted); }
+  .mix-hist-row .leads { display: flex; gap: 4px; }
+  .mix-hist-row .leads b { min-width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; background: var(--border); }
+  .mix-hist-row .leads b.hit { background: var(--green); color: var(--bg); }
+  .mix-hist-row .res { min-width: 64px; text-align: right; font-size: 12px; color: var(--muted); }
+  .mix-hist-row .res.up { color: var(--green); }
   .ring-same { color: var(--text); }
   .hs-ring-angle { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; color: var(--muted); text-align: center; }
   .hs-ring-angle b { color: var(--text); }
@@ -930,8 +945,9 @@
     <div class="variant-pills" id="sheetVariants"></div>
     <div class="variant-pills" id="sheetBands" hidden></div>
     <div class="sheet-target ring-height" id="sheetHeight" hidden></div>
+    <div class="sheet-target ring-height mix-steps" id="sheetMix" hidden></div>
     <div class="sheet-vol" id="sheetVol" hidden></div>
-    <div class="stepper">
+    <div class="stepper" id="sheetStepper">
       <button class="stepper-btn" onclick="stepReps(-1)" aria-label="One fewer rep">−</button>
       <div class="stepper-val"><b id="sheetReps"></b><span class="input-lbl">Reps</span></div>
       <button class="stepper-btn" onclick="stepReps(1)" aria-label="One more rep">+</button>
@@ -1091,6 +1107,7 @@ const CHINUP_TEST_VARIANT = 'Full';
 // Bands: Purple heavy, Orange medium, Red light. Doubled bands come first, then single bands.
 const BAND_COLOR = { Purple: '#a35bef', Orange: '#e8a020', Red: '#d63a2f' };
 const CHINUP_BANDS = [
+  { name: 'Purple + Orange + Red', bands: ['Purple', 'Orange', 'Red'], color: '#f07ac0' },
   { name: 'Purple + Orange', bands: ['Purple', 'Orange'], color: '#d68cf0' },
   { name: 'Purple + Red',    bands: ['Purple', 'Red'],    color: '#ef5fa0' },
   { name: 'Purple',          bands: ['Purple'],           color: BAND_COLOR.Purple },
@@ -1106,6 +1123,98 @@ const CHINUP_ASSIST_TARGET = { sets: 3, repsPerSet: 5 };
 // the latest row on or before a day wins, and with none it's the first setup
 const CHINUP_BAND_HABIT = 'chinup:band';
 const CHINUP_PLAN_LABEL = { 'Band-Assisted': 'Assisted', 'Negative': 'Negatives' };
+
+// Setup with no checkins row yet (the old 3×5 band ladder, used before mixed sets start)
+const CHINUP_FIRST_BAND = 'Purple + Orange';
+
+// ─── MIXED CHIN-UPS ───────────────────────────────────────────────────────────
+// From MIX_START, band days are mixed sets: each set starts with reps on a lighter "lead" band, then
+// loops on the extra band and finishes on the current "tail" band. Pure (no DOM or app state), so
+// tests load this section on its own (tests/mix-lib.js).
+// Logged per set as `mix`: segments in order, lead first, [{ band, reps }, { band, reps }]; band null =
+// unassisted. Stored in workouts.chinup_mix (supabase/chinup_mix.sql).
+const MIX_START = '2026-12-14';
+// Most help first; null = no band (Full). Stage i: tail MIX_LADDER[i], lead MIX_LADDER[i + 1].
+const MIX_LADDER = ['Purple + Orange + Red', 'Purple + Orange', 'Purple + Red', 'Purple', 'Orange', 'Red', null];
+const MIX_STAGES = MIX_LADDER.length - 1;
+const MIX_START_STAGE = 2; // tail Purple + Red, lead Purple
+const MIX_SETS = 3, MIX_TOTAL = 5, MIX_LEAD_START = 2;
+const MIX_TARGET_KEY = 'chinup:Mixed'; // targets row: sets, reps = lead reps (overrides the computed target)
+
+const mixBandName = b => b ?? 'Full';
+const mixTotal = mix => mix.reduce((n, s) => n + (s.reps || 0), 0);
+
+// A logged set hits the target when it's on the stage's bands, the lead reaches its target and the
+// whole set reaches the total (so a short tail holds, and 3+2 against 2+3 still hits)
+function mixSetHit(mix, t) {
+  const [lead, tail] = mix;
+  return !!lead && !!tail && (lead.band ?? null) === t.leadBand && (tail.band ?? null) === t.tailBand
+    && lead.reps >= t.lead && lead.reps + tail.reps >= t.total;
+}
+
+// Today's mixed target, worked out from every mixed set logged before `today`.
+// entries: [{ date, timestamp, mix }]. overrides: 'chinup:Mixed' targets rows ({ effectiveDate, sets, reps }),
+// newest first. A day advances when at least `sets` of its sets hit: the lead goes up by exactly 1;
+// at a full lead the next stage starts at MIX_LEAD_START; after the last stage the ladder is complete.
+// Days that miss (a short lead or set, too few sets, other bands) hold. An override sets the sets and
+// lead from its date and progression carries on from there.
+// Returns { stage, leadBand, tailBand, sets, lead, tail, total, complete, days }, where days lists each
+// mixed day with its target, its sets' lead and tail reps, which sets hit, and the result ('advance', 'stage', 'complete', 'hold').
+function mixedPlan(entries, overrides = [], today) {
+  const t = { stage: MIX_START_STAGE, sets: MIX_SETS, lead: MIX_LEAD_START, complete: false };
+  const view = () => ({
+    stage: t.stage, leadBand: MIX_LADDER[t.stage + 1], tailBand: MIX_LADDER[t.stage],
+    sets: t.sets, lead: t.lead, tail: MIX_TOTAL - t.lead, total: MIX_TOTAL, complete: t.complete,
+  });
+  // One override per effective date (the newest row), applied in date order
+  const seen = new Set();
+  const ovs = overrides.filter(o => o.effectiveDate && o.sets > 0 && o.reps != null && !seen.has(o.effectiveDate) && seen.add(o.effectiveDate))
+    .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate));
+  let oi = 0;
+  const applyOverrides = d => {
+    for (; oi < ovs.length && ovs[oi].effectiveDate <= d; oi++) {
+      t.sets = ovs[oi].sets;
+      t.lead = Math.min(MIX_TOTAL, Math.max(0, ovs[oi].reps));
+    }
+  };
+  const byDate = {};
+  entries.filter(e => e.date >= MIX_START && e.date < today && Array.isArray(e.mix) && e.mix.length)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.timestamp || '').localeCompare(b.timestamp || ''))
+    .forEach(e => (byDate[e.date] ??= []).push(e.mix));
+  const days = [];
+  for (const date of Object.keys(byDate).sort()) {
+    applyOverrides(date);
+    const target = view(), sets = byDate[date];
+    const day = { date, target, leads: sets.map(m => m[0]?.reps ?? null), tails: sets.map(m => m[1]?.reps ?? null), hits: sets.map(m => mixSetHit(m, target)) };
+    days.push(day);
+    if (t.complete) { day.result = 'complete'; continue; }
+    if (day.hits.filter(Boolean).length < t.sets) { day.result = 'hold'; continue; }
+    if (t.lead < MIX_TOTAL) { t.lead++; day.result = 'advance'; }
+    else if (t.stage + 1 < MIX_STAGES) { t.stage++; t.lead = MIX_LEAD_START; day.result = 'stage'; }
+    else { t.complete = true; day.result = 'complete'; }
+  }
+  applyOverrides(today);
+  return { ...view(), days };
+}
+
+// The sets to log for a target: lead then tail; once the ladder is complete, one unassisted segment
+function mixSegments(t) {
+  if (t.complete) return [{ band: null, reps: t.total }];
+  return [{ band: t.leadBand, reps: t.lead }, { band: t.tailBand, reps: t.tail }];
+}
+
+// "2 × Purple, then 3 × Purple + Red"
+function mixSetText(mix) {
+  const parts = mix.filter(s => s.reps > 0 || mix.length === 1).map(s => `${s.reps} × ${mixBandName(s.band)}`);
+  return parts.length ? parts.join(', then ') : '0 reps';
+}
+
+// "3 × (2 Purple + 3 Purple + Red)", or "3 × 5 Full" once the ladder is complete
+function mixTargetLabel(t) {
+  if (t.complete) return `${t.sets} × ${t.total} Full`;
+  return `${t.sets} × (${t.lead} ${mixBandName(t.leadBand)} + ${t.tail} ${mixBandName(t.tailBand)})`;
+}
+// ─── END MIXED CHIN-UPS
 
 const isChinTrack = v => !!CHINUP_BUMP_NEED[v];
 const dayIndex = ds => Math.round((new Date(ds + 'T12:00:00') - new Date(CHINUP_PLAN_START + 'T12:00:00')) / 86400000);
@@ -1128,7 +1237,8 @@ function nextChinupTestDate(ds) {
   return localDateKey(addDays(new Date(CHINUP_PLAN_START + 'T12:00:00'), Math.ceil(n / CHINUP_TEST_EVERY_DAYS) * CHINUP_TEST_EVERY_DAYS));
 }
 
-const chinupTests = () => logs.filter(l => l.chinup.variant === CHINUP_TEST_VARIANT && l.chinup.reps != null);
+// Mixed sets logged as Full once the mixed ladder is complete aren't tests
+const chinupTests = () => logs.filter(l => l.chinup.variant === CHINUP_TEST_VARIANT && !l.chinup.mix && l.chinup.reps != null);
 
 // The scheduled test date still waiting for an attempt (stays due until one is logged), else null
 function chinupTestDue(today = localDateKey(new Date())) {
@@ -1153,10 +1263,36 @@ function bandRows() {
 }
 
 function currentBand(ds = localDateKey(new Date())) {
-  return bandRows().find(c => c.date <= ds)?.note || CHINUP_BANDS[0].name;
+  return bandRows().find(c => c.date <= ds)?.note || CHINUP_FIRST_BAND;
 }
 
 const nextBand = name => CHINUP_BANDS[CHINUP_BANDS.findIndex(b => b.name === name) + 1]?.name || null;
+
+// Band days from MIX_START are mixed-set days
+const mixedDay = ds => ds >= MIX_START && chinupPlan(ds) === 'Band-Assisted';
+
+// The mixed target for `ds` from the logged history (sets before `ds`) and any 'chinup:Mixed' targets row
+function mixedToday(ds = localDateKey(new Date())) {
+  return mixedPlan(logs.filter(l => l.chinup.mix).map(l => ({ date: l.date, timestamp: l.timestamp, mix: l.chinup.mix })),
+    targets.filter(t => t.exercise === MIX_TARGET_KEY), ds);
+}
+
+// Put the log sheet on mixed sets at today's target
+function useMixedTarget() {
+  state.chinup.variant = 'Band-Assisted';
+  state.chinup.mix = mixSegments(mixedToday());
+  state.chinup.band = state.chinup.mix.at(-1).band || state.chinup.band;
+  state.chinup.reps = String(mixTotal(state.chinup.mix));
+}
+
+// A chin-up log entry from the sheet's state: a mixed set keeps its segments, saves the tail band as
+// its band and the total as its reps, and is Full once the ladder's done (a single unassisted segment)
+function chinEntryFromState(s, reps) {
+  if (!s.mix) return { variant: s.variant, sets: 1, reps, band: s.variant === 'Band-Assisted' ? s.band : '', mix: null };
+  const mix = s.mix.map(({ band, reps }) => ({ band: band ?? null, reps }));
+  const full = mix.length === 1 && mix[0].band == null;
+  return { variant: full ? 'Full' : 'Band-Assisted', sets: 1, reps: mixTotal(mix), band: full ? '' : mix.at(-1).band || '', mix };
+}
 
 // Whether any day hit the assisted target on this band setup (enough sets at the target reps)
 function bandTargetHit(band) {
@@ -1357,12 +1493,14 @@ function ringStandard(cm, feet) {
 // and the height + toe distance for ring push-ups
 function entryTrack(key, e) {
   if (isRings(key, e)) return `${e.variant}:${e.height ?? ''}:${e.feet ?? ''}`;
+  if (key === 'chinup' && e.mix) return 'Mixed';
   return key === 'chinup' && e.variant === 'Band-Assisted' ? `${e.variant}:${e.band || ''}` : e.variant;
 }
 
 // Variant as shown, with the band for assisted chin-ups and the ring position for ring push-ups
 function variantLabel(key, e) {
   if (isRings(key, e) && e.height) return `${e.variant} · ${fmtRingPos(e.height, e.feet)}`;
+  if (key === 'chinup' && e.mix) return 'Mixed';
   return key === 'chinup' && e.variant === 'Band-Assisted' && e.band ? `${e.variant} · ${e.band}` : (e.variant || '');
 }
 
@@ -1413,7 +1551,7 @@ let logs = [];
 let charts = {};
 let chartRange = '1m';
 let progressEx = 'chinup';
-let progressChinup = 'Band-Assisted'; // which chin-up version Progress charts
+let progressChinup = localDateKey(new Date()) >= MIX_START ? 'Mixed' : 'Band-Assisted'; // which chin-up version Progress charts
 const CALF_PROGRESS_PILL = { key: 'calf', label: 'Calf', color: '#5b8def' };
 const STATS_FILTER_KEY = 'pulls_stats_filter_v1';
 const STATS_FILTERS = ['daily', 'calf', 'lift'];
@@ -1433,7 +1571,7 @@ let calfRest = null;     // { end, total } while the between-sets rest countdown
 let holdTimer = null;    // { phase, prep, limit, t0, ... } while the hold timer is open
 
 const defaultState = () => ({
-  chinup: { variant: 'Band-Assisted', band: CHINUP_BANDS[0].name, sets: '1', reps: '' },
+  chinup: { variant: 'Band-Assisted', band: CHINUP_FIRST_BAND, sets: '1', reps: '', mix: null },
   pushup: { variant: 'Knee', height: RING_START_CM, feet: RING_PUSH_FEET_START_CM, sets: '1', reps: '' },
   deadbug: { variant: 'Bent-Knee',    sets: '1', reps: '' },
   burpee: { variant: 'No Jump',       sets: '1', reps: '' },
@@ -1554,6 +1692,7 @@ function normalizeRecord(r) {
     };
   });
   log.chinup.band = r.chinup_band || '';
+  log.chinup.mix = Array.isArray(r.chinup_mix) && r.chinup_mix.length ? r.chinup_mix : null;
   log.pushup.height = r.pushup_height ?? null;
   log.pushup.feet = r.pushup_feet ?? null;
   return log;
@@ -1569,6 +1708,8 @@ function buildFields(log) {
   });
   // Needs supabase/chinup_band.sql
   f.chinup_band = log.chinup?.band || null;
+  // Needs supabase/chinup_mix.sql
+  f.chinup_mix = log.chinup?.mix?.length ? log.chinup.mix : null;
   // Needs supabase/pushup_rings.sql
   f.pushup_height = intOrNull(log.pushup?.height);
   // Needs supabase/ring_feet.sql
@@ -3383,6 +3524,8 @@ function usePlannedChinup() {
   const plan = chinupPlan(localDateKey(new Date()));
   if (plan) state.chinup.variant = plan;
   state.chinup.band = currentBand();
+  state.chinup.mix = null;
+  if (mixedDay(localDateKey(new Date()))) useMixedTarget();
 }
 
 function useCurrentRingSetup() {
@@ -3471,6 +3614,10 @@ function getTarget(key) {
   const tk = trackKey(key);
   if (!tk) return null;
   if (key === 'chinup' && localDateKey(new Date()) >= CHINUP_PLAN_START && !chinupPlan(localDateKey(new Date()))) return null;
+  if (key === 'chinup' && state.chinup.mix) {
+    const t = mixedToday();
+    return { sets: t.sets, repsPerSet: t.total, label: mixTargetLabel(t) };
+  }
   if (key === 'chinup' && state.chinup.variant === 'Band-Assisted') return { ...CHINUP_ASSIST_TARGET };
   if (isRings(key, state[key])) return { ...RING_TARGET };
   return fixedTarget(key) || storedTarget(tk, localDateKey(new Date())) || lastSessionTarget(key)
@@ -3536,6 +3683,7 @@ function saveTarget(key, t, effectiveDate) {
 async function bumpTarget(key, dir) {
   const tk = trackKey(key);
   if (!tk || fixedTarget(key)) return;
+  if (key === 'chinup' && state.chinup.mix) return; // mixed targets move from the logged history
   if (key === 'chinup' && state.chinup.variant === 'Band-Assisted') return bumpChinupBand(dir);
   if (isRings(key, state[key])) return bumpRingFeet(dir);
   const cur = getTarget(key) || { sets: 1, repsPerSet: defaultReps(key) };
@@ -3628,6 +3776,7 @@ function renderCards() {
     if (target) { totalTarget += target.sets; totalDone += Math.min(done, target.sets); }
     const status = ex.key === 'chinup' && chinOff ? 'off'
       : target && done >= target.sets ? 'done' : (rest > 0 ? 'rest' : 'ready');
+    if (ex.key === 'chinup' && target && state.chinup.mix) return { ex, done, target, rest, status, pending: null, offer: null, maxed: null };
     if (ex.key === 'chinup' && target && state.chinup.variant === 'Band-Assisted') {
       const { pending = null, offer = null, maxed = null } = bandBump();
       return { ex, done, target, rest, status, pending, offer, maxed };
@@ -3877,7 +4026,7 @@ function openLogSheet(key) {
   sheetEdit = null;
   sheetKey = key;
   if (key === 'chinup') usePlannedChinup();
-  state[key].reps = String(defaultReps(key));
+  state[key].reps = String(key === 'chinup' && state.chinup.mix ? mixTotal(state.chinup.mix) : defaultReps(key));
   document.getElementById('sheetReps').classList.remove('pr');
   renderLogSheet();
   document.getElementById('logSheetWrap').classList.add('sheet-open');
@@ -3936,7 +4085,8 @@ function renderLogSheet() {
   const setsEl = document.getElementById('sheetSets');
   setsEl.hidden = !todays.length;
   setsEl.innerHTML = !todays.length ? '' : `<span class="input-lbl">Today</span>` + todays.map((l, i) => {
-    const d = l[key], txt = `${d.sets > 1 ? `${d.sets}×` : ''}${d.reps}${mixed ? ` · ${variantLabel(key, d)}` : ''}`;
+    const d = l[key], reps = d.mix ? d.mix.map(x => x.reps).join('+') : d.reps;
+    const txt = `${d.sets > 1 ? `${d.sets}×` : ''}${reps}${mixed ? ` · ${variantLabel(key, d)}` : ''}`;
     return `<button class="calf-chip${i === editIdx ? ' active' : ''}" onclick="editLogSet('${esc(logKey(l))}')"
       aria-label="Set ${i + 1}, ${h(txt)} reps at ${fmtTimeOfDay(l.timestamp)}. Change or remove"><b>S${i + 1}</b> ${h(txt)}</button>`;
   }).join('') + (sheetEdit ? '' : `<span class="sheet-edit-note">${todays.length === 1 ? 'Tap to fix' : 'Tap a set to fix it'}</span>`);
@@ -3960,6 +4110,13 @@ function renderLogSheet() {
     targetEl.innerHTML = s.variant === CHINUP_TEST_VARIANT
       ? `<span class="grow">${due ? 'Unassisted test · one max set' : `Next test <b>${fmtDow(nextChinupTestDate(addDaysKey(today, 1)))} ${fmtDate(nextChinupTestDate(addDaysKey(today, 1)))}</b>`}${chinupTests().length ? ` · best <b>${best}</b>` : ''}</span>`
       : `<span class="grow">No target for ${h(s.variant)}</span>`;
+  } else if (key === 'chinup' && s.mix && target) {
+    const t = mixedToday(today), isDone = done >= target.sets;
+    const stage = t.complete ? 'Mixed ladder complete ✓' : `Stage ${t.stage + 1} of ${MIX_STAGES} · ${h(mixBandName(t.leadBand))} → ${h(mixBandName(t.tailBand))}`;
+    targetEl.classList.remove('bump');
+    targetEl.innerHTML = isDone
+      ? `<span class="grow">${done} of ${target.sets} sets ✓ Next time <b>${h(mixTargetLabel(mixedToday(addDaysKey(today, 1))))}</b><span class="mix-stage">${stage}</span></span>`
+      : `<span class="grow"><b>Set ${done + 1}:</b> ${h(mixSetText(mixSegments(t)))}<span class="mix-stage">${stage}</span></span>`;
   } else if (key === 'chinup' && s.variant === 'Band-Assisted' && target) {
     const { pending, offer, maxed } = bandBump(), isDone = done >= target.sets, cur = currentBand(today);
     targetEl.classList.toggle('bump', !!(offer || maxed));
@@ -3997,11 +4154,11 @@ function renderLogSheet() {
   document.getElementById('sheetDots').innerHTML = target
     ? Array.from({ length: Math.max(target.sets, done) }, (_, i) => `<i class="${i < done ? 'filled' : ''}"></i>`).join('')
     : '';
-  document.getElementById('sheetVariants').innerHTML = ex.variants.map(v =>
-    `<button class="pill${s.variant === v ? ' active' : ''}" onclick="setVariant('${key}','${esc(v)}')">${h(v)}</button>`
+  document.getElementById('sheetVariants').innerHTML = (key === 'chinup' ? ['Mixed', ...ex.variants] : ex.variants).map(v =>
+    `<button class="pill${(v === 'Mixed' ? !!s.mix : s.variant === v && !s.mix) ? ' active' : ''}" onclick="setVariant('${key}','${esc(v)}')">${h(v)}</button>`
   ).join('');
   const bandsEl = document.getElementById('sheetBands');
-  bandsEl.hidden = !(key === 'chinup' && s.variant === 'Band-Assisted');
+  bandsEl.hidden = !(key === 'chinup' && s.variant === 'Band-Assisted' && !s.mix);
   bandsEl.innerHTML = bandsEl.hidden ? '' : CHINUP_BANDS.map(b =>
     `<button class="pill band-pill${s.band === b.name ? ' active' : ''}" onclick="setBand('${esc(b.name)}')">${b.bands.map(n => `<span class="dot" style="background:${BAND_COLOR[n]}"></span>`).join('')}${h(b.name)}</button>`
   ).join('');
@@ -4017,6 +4174,19 @@ function renderLogSheet() {
       <b>${fmtCm(s.feet)}</b>
       <button onclick="stepRingFeet(1)" aria-label="Feet further back (harder)"${s.feet >= RING_FEET_MAX_CM ? ' disabled' : ''}>+</button></div>
       ${ringAngleHtml(s.height, s.feet, currentRingHeight(), currentRingFeet(today), false, 'setRingFeet')}`;
+  }
+  const mixEl = document.getElementById('sheetMix'), mix = key === 'chinup' ? s.mix : null;
+  mixEl.hidden = !mix;
+  document.getElementById('sheetStepper').hidden = document.getElementById('sheetQuick').hidden = !!mix;
+  if (mix) {
+    const names = mix.length === 1 ? ['Unassisted'] : ['Lead', 'Tail'];
+    mixEl.innerHTML = mix.map((seg, i) => {
+      const dots = (bandOf(seg.band)?.bands || []).map(n => `<span class="dot" style="background:${BAND_COLOR[n]}"></span>`).join('');
+      return `<div class="ring-pos"><span class="grow">${names[i]} · ${dots}${h(mixBandName(seg.band))}</span>
+        <button onclick="stepMix(${i},-1)" aria-label="One fewer ${names[i].toLowerCase()} rep"${seg.reps <= 0 ? ' disabled' : ''}>−</button>
+        <b data-mix="${i}">${seg.reps}</b>
+        <button onclick="stepMix(${i},1)" aria-label="One more ${names[i].toLowerCase()} rep">+</button></div>`;
+    }).join('');
   }
   renderVolumeBar(document.getElementById('sheetVol'), key, entryTrack(key, s), sheetJustLogged ? 0 : reps * (num(s.sets) || 1));
   if (sheetEdit) document.getElementById('sheetVol').hidden = true;
@@ -4076,7 +4246,18 @@ function stepReps(d) {
   setReps(num(state[sheetKey].reps) + d);
 }
 
+// Lead or tail reps of a mixed set; the set's reps are their total
+function stepMix(i, d) {
+  const mix = state.chinup.mix;
+  if (!mix?.[i]) return;
+  mix[i].reps = Math.max(0, mix[i].reps + d);
+  state.chinup.reps = String(mixTotal(mix));
+  renderLogSheet();
+}
+
 function setVariant(key, variant) {
+  if (key === 'chinup' && variant === 'Mixed') { useMixedTarget(); renderCards(); return; }
+  if (key === 'chinup') state.chinup.mix = null;
   state[key].variant = variant;
   // Chin-up versions each have their own target, so start the reps from that one
   if (key === 'chinup') state.chinup.reps = String(variant === CHINUP_TEST_VARIANT
@@ -4090,6 +4271,7 @@ function setVariant(key, variant) {
 }
 
 function setBand(band) {
+  state.chinup.mix = null;
   state.chinup.band = band;
   state.chinup.reps = String(CHINUP_ASSIST_TARGET.repsPerSet);
   renderCards();
@@ -4130,8 +4312,9 @@ async function logExercise(key) {
   };
   EXERCISES.forEach(ex => { log[ex.key] = { variant: '', sets: null, reps: null }; });
   log.chinup.band = '';
+  log.chinup.mix = null;
   log[key] = { variant: s.variant, sets: num(s.sets) || 1, reps: reps };
-  if (key === 'chinup') log.chinup.band = s.variant === 'Band-Assisted' ? s.band : '';
+  if (key === 'chinup') log.chinup = chinEntryFromState(s, reps);
   log.pushup.height = isRings(key, s) ? s.height : null;
   log.pushup.feet = isRings(key, s) ? s.feet : null;
   const win = prWins(key, entryTrack(key, log[key]), reps, log[key].sets);
@@ -4157,7 +4340,8 @@ async function logExercise(key) {
     btn.style.background = '';
     if (isPR) celebrateCard(key, win);
     const ex = EXERCISES.find(e => e.key === key);
-    showUndo(`Logged ${ex.label} · ${reps} rep${reps !== 1 ? 's' : ''}`, () => dropLog(logKey(log)));
+    const mixTxt = key === 'chinup' && log.chinup.mix?.length > 1 ? `${log.chinup.mix.map(x => x.reps).join('+')} ` : '';
+    showUndo(`Logged ${ex.label} · ${mixTxt}${reps} rep${reps !== 1 ? 's' : ''}`, () => dropLog(logKey(log)));
   }, isPR ? 1100 : 700);
 }
 
@@ -4181,11 +4365,13 @@ function editLogSet(id) {
   if (sheetEdit?.id === id) { endLogEdit(); renderLogSheet(); return; }
   const log = logs.find(l => logKey(l) === id);
   if (!log) return;
-  sheetEdit = { id, snap: sheetEdit ? sheetEdit.snap : { ...state[key] } };
+  sheetEdit = { id, snap: sheetEdit ? sheetEdit.snap : structuredClone(state[key]) };
   const d = log[key];
   state[key].variant = d.variant;
   state[key].reps = String(d.reps);
   if (key === 'chinup' && log.chinup.band) state.chinup.band = log.chinup.band;
+  if (key === 'chinup') state.chinup.mix = d.mix ? d.mix.map(x => ({ ...x })) : null;
+  if (key === 'chinup' && d.mix) state.chinup.variant = 'Band-Assisted';
   if (key === 'pushup' && log.pushup.height != null) { state.pushup.height = log.pushup.height; state.pushup.feet = log.pushup.feet; }
   renderLogSheet();
 }
@@ -4204,7 +4390,7 @@ function updateLogSet() {
   const before = structuredClone(log);
   const no = todayLogsFor(key).indexOf(log) + 1;
   log[key] = { ...log[key], variant: s.variant, reps: num(s.reps) };
-  if (key === 'chinup') log.chinup.band = s.variant === 'Band-Assisted' ? s.band : '';
+  if (key === 'chinup') log.chinup = { ...log.chinup, ...chinEntryFromState(s, num(s.reps)), sets: log.chinup.sets };
   if (key === 'pushup') { log.pushup.height = isRings(key, s) ? s.height : null; log.pushup.feet = isRings(key, s) ? s.feet : null; }
   endLogEdit();
   const changed = JSON.stringify(before[key]) !== JSON.stringify(log[key]) || before.chinup.band !== log.chinup.band
@@ -4445,8 +4631,36 @@ function variantColor(ex, variant) {
   return VARIANT_PALETTE[(idx < 0 ? 0 : idx) % VARIANT_PALETTE.length];
 }
 
+// Mixed chin-ups on Progress: the current stage and target, then each mixed day's lead reps per set
+// (green where the set hit), newest first, with a line where each stage started. Not range-filtered.
+function mixHistoryHtml(today) {
+  const t = mixedToday(addDaysKey(today, 1)); // includes today's sets
+  const head = t.complete
+    ? `<div class="focus-lbl">Mixed chin-ups · ladder complete ✓</div>
+       <div class="focus-val"><b>${t.sets} × ${t.total}</b><span>Full</span></div>`
+    : `<div class="focus-lbl">Mixed chin-ups · stage ${t.stage + 1} of ${MIX_STAGES} · next lead+tail</div>
+       <div class="focus-val"><b>${t.lead}+${t.tail}</b><span>${t.sets} sets · ${h(mixBandName(t.leadBand))} then ${h(mixBandName(t.tailBand))}</span></div>`;
+  if (!t.days.length) return `<div class="focus-head"><div>${head}</div></div><div class="chart-empty">No mixed sets logged yet · first mixed day ${fmtDow(MIX_START)} ${fmtDate(MIX_START)}</div>`;
+  const res = { advance: ['↑ lead +1', 'up'], stage: ['↑ next stage', 'up'], complete: ['✓ complete', 'up'], hold: ['hold', ''] };
+  const rows = [];
+  t.days.forEach((d, i) => {
+    if (i === 0 || t.days[i - 1].target.stage !== d.target.stage) rows.push(`<div class="mix-hist-stage">Stage ${d.target.stage + 1} · ${h(mixBandName(d.target.leadBand))} → ${h(mixBandName(d.target.tailBand))}</div>`);
+    const [lbl, cls] = d.date === today && d.result === 'hold' ? ['today', ''] : res[d.result];
+    rows.push(`<div class="mix-hist-row"><span>${fmtDow(d.date)} ${fmtDate(d.date)}</span>
+      <span class="grow">${d.target.lead}+${d.target.tail}</span>
+      <span class="leads">${d.leads.map((n, j) => `<b class="${d.hits[j] ? 'hit' : ''}" title="${n}+${d.tails[j] ?? 0}">${n ?? '–'}</b>`).join('')}</span>
+      <span class="res ${cls}">${lbl}</span></div>`);
+  });
+  // Newest first, keeping each stage line above its days
+  const groups = [];
+  rows.forEach(r => r.startsWith('<div class="mix-hist-stage"') ? groups.push([r]) : groups.at(-1).push(r));
+  return `<div class="focus-head"><div>${head}</div></div>
+    <div class="focus-lbl">Lead reps per set · target lead+tail</div>
+    <div class="mix-hist">${groups.reverse().map(([s, ...r]) => s + r.reverse().join('')).join('')}</div>`;
+}
+
 // Chin-ups chart one version at a time, since the plan alternates them day to day
-const chinupShown = (ex, e) => ex.key !== 'chinup' || e.variant === progressChinup;
+const chinupShown = (ex, e) => ex.key !== 'chinup' || (progressChinup === 'Mixed' ? !!e.mix : e.variant === progressChinup && !e.mix);
 // Run label: the band for assisted chin-ups, so each band shades as its own run
 // and the ring position for ring push-ups
 const sessionLabel = (ex, e) => ex.key === 'chinup' && e.variant === 'Band-Assisted' && e.band ? e.band
@@ -4530,8 +4744,9 @@ function renderFocus() {
   const byDate = dailySessions(ex, cutoff, today);
   const sessions = Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date));
   const isChin = ex.key === 'chinup';
-  const chinPills = isChin ? `<div class="variant-pills chin-pills">${[['Band-Assisted', 'Assisted'], ['Negative', 'Negatives'], [CHINUP_TEST_VARIANT, 'Tests']].map(([v, lbl]) =>
+  const chinPills = isChin ? `<div class="variant-pills chin-pills">${[['Mixed', 'Mixed'], ['Band-Assisted', 'Assisted'], ['Negative', 'Negatives'], [CHINUP_TEST_VARIANT, 'Tests']].map(([v, lbl]) =>
     `<button class="pill${progressChinup === v ? ' active' : ''}" onclick="setProgressChinup('${v}')">${lbl}</button>`).join('')}</div>` : '';
+  if (isChin && progressChinup === 'Mixed') { body.innerHTML = chinPills + mixHistoryHtml(today); return; }
   const what = isChin ? `${ex.label} · ${progressChinup === CHINUP_TEST_VARIANT ? 'unassisted test' : CHINUP_PLAN_LABEL[progressChinup].toLowerCase()}` : ex.label;
 
   if (!sessions.length) {
@@ -5947,7 +6162,7 @@ function exportCSV() {
         log.date,
         time,
         ex.label,
-        variantLabel(ex.key, d),
+        d.mix ? `Mixed · ${mixSetText(d.mix)}` : variantLabel(ex.key, d),
         d.sets ?? '',
         d.reps ?? '',
         (d.sets != null && d.reps != null) ? d.sets * d.reps : '',

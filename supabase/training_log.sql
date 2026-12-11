@@ -2,6 +2,7 @@
 -- Spec: spec/SPEC-heavy-data.md. Run AFTER heavy.sql; safe to re-run.
 -- Re-run (create or replace) whenever an easy-strength or calf exercise is added.
 -- Ready for Claude to query (V2: read-only Supabase MCP connector).
+-- Needs supabase/chinup_mix.sql (workouts.chinup_mix) first. New columns only ever go at the end.
 
 create or replace view public.training_log with (security_invoker = true) as
 
@@ -22,7 +23,8 @@ select
   case when s.kind in ('work', 'amrap') and s.weight_kg > 0 and s.reps >= 1
        then round(s.weight_kg * (1 + least(s.reps, 12) / 30.0), 1) end as e1rm_kg,  -- Epley, counting at most 12 reps
   s.note,
-  s.ring_feet_cm as feet_cm  -- ring rows: heels back from the point under the rings
+  s.ring_feet_cm as feet_cm,  -- ring rows: heels back from the point under the rings
+  null::text as lead_band, null::int as lead_reps, null::text as tail_band, null::int as tail_reps
 from public.heavy_sets s
 
 union all
@@ -33,7 +35,12 @@ select
   e.exercise,
   nullif(concat_ws(' · ', e.variant, e.band), ''),
   null, 'work', n.set_no, e.reps, null, null, e.height_cm, null, coalesce(w.notes, ''),
-  case when e.exercise = 'push-up' then w.pushup_feet end
+  case when e.exercise = 'push-up' then w.pushup_feet end,
+  -- Mixed chin-up sets: lead segment first, then tail (band null with reps set = unassisted)
+  case when e.exercise = 'chin-up' then w.chinup_mix->0->>'band' end,
+  case when e.exercise = 'chin-up' then (w.chinup_mix->0->>'reps')::int end,
+  case when e.exercise = 'chin-up' then w.chinup_mix->1->>'band' end,
+  case when e.exercise = 'chin-up' then (w.chinup_mix->1->>'reps')::int end
 from public.workouts w
 cross join lateral (values
   ('chin-up',     w.chinup_variant,     w.chinup_sets,     w.chinup_reps,     w.chinup_band, null::int),
@@ -61,7 +68,8 @@ select
   (t.v->>'height')::numeric::int,
   null,
   '',
-  null::int
+  null::int,
+  null, null, null, null
 from public.calf_rehab c
 cross join lateral (values
   ('pogo', to_jsonb(c.pogo)), ('weight_shift_hold', to_jsonb(c.weight_shift_hold)),
@@ -89,4 +97,8 @@ comment on column public.training_log.set_no is 'Set number within the log entry
 comment on column public.training_log.weight_kg is 'Load in kg (heavy: total incl. the 8 kg bar; calf: kettlebell).';
 comment on column public.training_log.height_cm is 'Ring height (ring push-ups, ring rows) or seat height (calf sit to stand), cm.';
 comment on column public.training_log.e1rm_kg is 'Estimated 1-rep max (Epley: weight × (1 + reps/30), counting at most 12 reps, so longer sets are scored conservatively) for heavy work/amrap sets with a weight.';
+comment on column public.training_log.lead_band is 'Mixed chin-up sets: band of the lead (first, lighter) segment; null with lead_reps set = unassisted. Null for every other set.';
+comment on column public.training_log.lead_reps is 'Mixed chin-up sets: reps on the lead band, done first.';
+comment on column public.training_log.tail_band is 'Mixed chin-up sets: band the set finished on (also in variant).';
+comment on column public.training_log.tail_reps is 'Mixed chin-up sets: reps on the tail band; reps = lead_reps + tail_reps.';
 comment on column public.training_log.feet_cm is 'Ring rows (heels) and ring push-ups (toes): cm back along the floor from the point directly under the rings. Rows: closer is harder. Push-ups: further is harder.';
