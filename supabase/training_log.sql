@@ -2,7 +2,7 @@
 -- Spec: spec/SPEC-heavy-data.md. Run AFTER heavy.sql; safe to re-run.
 -- Re-run (create or replace) whenever an easy-strength or calf exercise is added.
 -- Ready for Claude to query (V2: read-only Supabase MCP connector).
--- Needs supabase/chinup_mix.sql (workouts.chinup_mix) first. New columns only ever go at the end.
+-- Needs supabase/chinup_mix.sql (workouts.chinup_mix) and supabase/stepup_height.sql first. New columns only ever go at the end.
 
 create or replace view public.training_log with (security_invoker = true) as
 
@@ -34,7 +34,7 @@ select
   'easy', w.date, w.timestamp,
   e.exercise,
   nullif(concat_ws(' · ', e.variant, e.band), ''),
-  null, 'work', n.set_no, e.reps, null, null, e.height_cm, null, coalesce(w.notes, ''),
+  null, 'work', n.set_no, e.reps, null, e.weight_kg, e.height_cm, null, coalesce(w.notes, ''),
   case when e.exercise = 'push-up' then w.pushup_feet end,
   -- Mixed chin-up sets: lead segment first, then tail (band null with reps set = unassisted)
   case when e.exercise = 'chin-up' then w.chinup_mix->0->>'band' end,
@@ -43,13 +43,13 @@ select
   case when e.exercise = 'chin-up' then (w.chinup_mix->1->>'reps')::int end
 from public.workouts w
 cross join lateral (values
-  ('chin-up',     w.chinup_variant,     w.chinup_sets,     w.chinup_reps,     w.chinup_band, null::int),
-  ('push-up',     w.pushup_variant,     w.pushup_sets,     w.pushup_reps,     null,          w.pushup_height),
-  ('deadbug',     w.deadbug_variant,    w.deadbug_sets,    w.deadbug_reps,    null,          null),
-  ('burpee',      w.burpee_variant,     w.burpee_sets,     w.burpee_reps,     null,          null),
-  ('split-squat', w.splitsquat_variant, w.splitsquat_sets, w.splitsquat_reps, null,          null),
-  ('step-up',     w.stepup_variant,     w.stepup_sets,     w.stepup_reps,     null,          null)
-) as e(exercise, variant, sets, reps, band, height_cm)
+  ('chin-up',     w.chinup_variant,     w.chinup_sets,     w.chinup_reps,     w.chinup_band, null::int,       null::numeric),
+  ('push-up',     w.pushup_variant,     w.pushup_sets,     w.pushup_reps,     null,          w.pushup_height, null),
+  ('deadbug',     w.deadbug_variant,    w.deadbug_sets,    w.deadbug_reps,    null,          null, null),
+  ('burpee',      w.burpee_variant,     w.burpee_sets,     w.burpee_reps,     null,          null, null),
+  ('split-squat', w.splitsquat_variant, w.splitsquat_sets, w.splitsquat_reps, null,          null, null),
+  ('step-up',     w.stepup_variant,     w.stepup_sets,     w.stepup_reps,     null,          w.stepup_height, w.stepup_weight)
+) as e(exercise, variant, sets, reps, band, height_cm, weight_kg)
 cross join lateral generate_series(1, greatest(coalesce(e.sets, 1), 1)) as n(set_no)
 where e.sets is not null or e.reps is not null
 

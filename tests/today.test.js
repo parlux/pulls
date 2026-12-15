@@ -34,7 +34,8 @@ const finish = {
 const norm = b => (b || '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'ID')
   .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, 'TS')
   .replace(/,"pushup_feet":null/g, '') // added after the redesign (ring_feet.sql)
-  .replace(/,"chinup_mix":null/g, ''); // added after the redesign (chinup_mix.sql)
+  .replace(/,"chinup_mix":null/g, '') // added after the redesign (chinup_mix.sql)
+  .replace(/,"stepup_height":null,"stepup_weight":null/g, ''); // added after the redesign (stepup_height.sql)
 
 // Log one easy-strength set and one calf set through the UI, and return what was pushed
 async function logThroughUi(html, isNew) {
