@@ -17,7 +17,7 @@ const days = (from, n) => Array.from({ length: n }, (_, i) => { const d = new Da
   let page = app.page;
   page.on('pageerror', e => errs.push(e.message));
   let st = await page.evaluate(() => ({ p: state.pushup, s: state.stepup, active: ACTIVE_EXERCISES.map(e => e.key) }));
-  check('Today starts on Incline 48 cm and Heel Touch 25 cm / 0 kg', st.p.variant === 'Incline' && st.p.incline === 48 && st.s.variant === 'Heel Touch' && st.s.height === 25 && st.s.weight === 0, JSON.stringify(st));
+  check('Today starts on Incline 48 cm and Heel Touch 15 cm / 0 kg', st.p.variant === 'Incline' && st.p.incline === 48 && st.s.variant === 'Heel Touch' && st.s.height === 15 && st.s.weight === 0, JSON.stringify(st));
   check('split squats paused, step-ups active', !st.active.includes('splitsquat') && st.active.includes('stepup'), JSON.stringify(st.active));
 
   await page.click('.today-row[data-program=easy]');
@@ -38,15 +38,15 @@ const days = (from, n) => Array.from({ length: n }, (_, i) => { const d = new Da
   await page.evaluate(() => openLogSheet('stepup'));
   await page.waitForTimeout(300);
   t = (await page.textContent('#logSheetWrap')).replace(/\s+/g, ' ');
-  check('step-up sheet: 3 × 8 each leg at 25 cm, height and weight steppers', /Target 3 × 8 each leg at 25 cm/.test(t) && /Step height/.test(t) && /Weight held\s*−?\s*0 kg/.test(t), t.slice(0, 500));
+  check('step-up sheet: 3 × 8 each leg at 15 cm, height and weight steppers', /Target 3 × 8 each leg at 15 cm/.test(t) && /Step height/.test(t) && /Weight held\s*−?\s*0 kg/.test(t), t.slice(0, 500));
   await page.click('button[aria-label="More weight"]');
   await page.click('#sheetLogBtn');
   l = await page.evaluate(() => logs[0].stepup);
-  check('logged Heel Touch at 25 cm with 0.5 kg', l.variant === 'Heel Touch' && l.height === 25 && l.weight === 0.5, JSON.stringify(l));
+  check('logged Heel Touch at 15 cm with 0.5 kg', l.variant === 'Heel Touch' && l.height === 15 && l.weight === 0.5, JSON.stringify(l));
   await page.waitForTimeout(900);
   await page.evaluate(() => pushPending()); await page.waitForTimeout(300);
   const body = app.posts('workouts').map(p => p.body).join();
-  check('push includes pushup_height 46, stepup_height 25, stepup_weight 0.5', /"pushup_height":46/.test(body) && /"stepup_height":25/.test(body) && /"stepup_weight":0.5/.test(body), body.slice(0, 600));
+  check('push includes pushup_height 46, stepup_height 15, stepup_weight 0.5', /"pushup_height":46/.test(body) && /"stepup_height":15/.test(body) && /"stepup_weight":0.5/.test(body), body.slice(0, 600));
   check('stepup columns are null on other exercises\' rows', /"stepup_height":null/.test(body), '');
   if (process.env.SHOTS) { await page.evaluate(() => openLogSheet('stepup')); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/stepup-sheet.png` }); }
   await app.close();

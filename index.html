@@ -1356,7 +1356,7 @@ const POS = {
   pushup: { variant: 'Incline', habit: 'pushup:incline', target: { sets: 4, repsPerSet: 10 },
     startCm: 48, minCm: 0, maxCm: 120, bumpCm: -5, floorCm: 10, maxedHint: 'Try Full' },
   stepup: { variant: 'Heel Touch', habit: 'stepup:step', target: { sets: 3, repsPerSet: 8 }, weight: true,
-    startCm: 25, minCm: 5, maxCm: 60, bumpCm: 5, topCm: 40, kgStep: 2.5, kgSetStep: 0.5, maxKg: 40, maxedHint: 'Slower lowering' },
+    startCm: 15, minCm: 5, maxCm: 60, bumpCm: 5, topCm: 40, kgStep: 2.5, kgSetStep: 0.5, maxKg: 40, maxedHint: 'Slower lowering' },
 };
 
 const isPos = (key, e) => !!POS[key] && e?.variant === POS[key].variant;
