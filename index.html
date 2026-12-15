@@ -1340,15 +1340,16 @@ function bumpChinupBand(dir) {
 
 // ─── HEIGHT TRACKS: INCLINE PUSH-UPS, HEEL-TOUCH STEP-UPS ────────────────────
 // From 2026-12-16 the easy program does incline push-ups (hands on a surface, logged with its height:
-// lower is harder) and heel-touch step-ups (stand on the step, lower slowly until the other heel touches
-// the floor, drive back up; logged with the step height and any weight held). Like ring push-ups, each
+// lower is harder) and lateral heel-touch step-ups (stand side-on on the step, lower the outside foot
+// slowly past the side of the step until its heel touches the floor, drive back up; logged with the step height and any weight held). Like ring push-ups, each
 // position is its own track with a fixed target; once that has held for POS_BUMP_NEED, the bump moves
 // the position one step. The height is settable on the log sheet and carries on from the last set
 // logged, unless a later bump says otherwise (checkins rows { habit, note, date }).
 //  - Incline: 4 × 10, the surface 5 cm lower per bump (≈ 2% of body weight more on the hands: hands on
 //    a 30 cm box ≈ 55% of body weight, on 61 cm ≈ 41%, full push-up ≈ 64%). Below 10 cm, try Full.
-//  - Heel touch: 3 × 8 each leg, the step 5 cm higher per bump up to 40 cm (about 90° at the knee at the
-//    bottom), then 2.5 kg more weight per bump at that height.
+//  - Heel touch: 3 × 8 each leg, the step 5 cm higher per bump from 15 cm (where knee step-down rehab
+//    protocols start) up to 30 cm (knee load rises with step height, and the lateral version already bends
+//    the knee well there), then 2.5 kg more weight per bump at that height.
 const EASY_V2_START = '2026-12-16'; // Today switches to the new versions; anything logged from this day on wins
 const EASY_V2_VARIANT = { pushup: 'Incline', stepup: 'Heel Touch' }; // what Today starts on after the change
 const POS_BUMP_NEED = { day: 7, session: 3 };
@@ -1356,7 +1357,7 @@ const POS = {
   pushup: { variant: 'Incline', habit: 'pushup:incline', target: { sets: 4, repsPerSet: 10 },
     startCm: 48, minCm: 0, maxCm: 120, bumpCm: -5, floorCm: 10, maxedHint: 'Try Full' },
   stepup: { variant: 'Heel Touch', habit: 'stepup:step', target: { sets: 3, repsPerSet: 8 }, weight: true,
-    startCm: 15, minCm: 5, maxCm: 60, bumpCm: 5, topCm: 40, kgStep: 2.5, kgSetStep: 0.5, maxKg: 40, maxedHint: 'Slower lowering' },
+    startCm: 15, minCm: 5, maxCm: 60, bumpCm: 5, topCm: 30, kgStep: 2.5, kgSetStep: 0.5, maxKg: 40, maxedHint: 'Slower lowering' },
 };
 
 const isPos = (key, e) => !!POS[key] && e?.variant === POS[key].variant;
@@ -1451,12 +1452,12 @@ function stepPosKg(key, d) {
 }
 
 // Rank band: incline push-ups from Full on the floor to Incline at 60 cm and above; heel-touch step-ups
-// from a 15 cm step to the 40 cm top, plus a little per kg held
+// from a 15 cm step to the 30 cm top, plus a little per kg held
 function posStandard(key, e) {
   const p = posOf(key, e), lerp = (a, b, t) => Math.round(a + (b - a) * t);
   if (p.cm == null) return RANK_STANDARDS[key][e.variant];
   if (key === 'pushup') { const t = Math.min(1, Math.max(0, p.cm / 60)); return [lerp(25, 10, t), lerp(75, 30, t), lerp(50, 30, t)]; }
-  const t = Math.min(1, Math.max(0, (p.cm - 15) / 25)), w = (p.kg || 0) * 2;
+  const t = Math.min(1, Math.max(0, (p.cm - 15) / 15)), w = (p.kg || 0) * 2;
   return [Math.min(95, lerp(0, 25, t) + w), Math.min(100, lerp(30, 60, t) + w), 25];
 }
 
@@ -4323,7 +4324,7 @@ function renderLogSheet() {
   heightEl.hidden = !isRings(key, s) && !isPos(key, s);
   if (isPos(key, s)) {
     const cfg = POS[key], p = posOf(key, s);
-    heightEl.innerHTML = `<div class="ring-pos"><span class="grow">${key === 'pushup' ? 'Hands on, height' : 'Step height'}</span>
+    heightEl.innerHTML = `<div class="ring-pos"><span class="grow">${key === 'pushup' ? 'Hands on, height' : 'Step height · side-on'}</span>
       <button onclick="stepPosCm('${key}',-1)" aria-label="1 cm lower"${p.cm <= cfg.minCm ? ' disabled' : ''}>−</button>
       <b>${fmtCm(p.cm)}</b>
       <button onclick="stepPosCm('${key}',1)" aria-label="1 cm higher"${p.cm >= cfg.maxCm ? ' disabled' : ''}>+</button></div>`

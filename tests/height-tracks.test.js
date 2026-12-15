@@ -51,19 +51,19 @@ const days = (from, n) => Array.from({ length: n }, (_, i) => { const d = new Da
   if (process.env.SHOTS) { await page.evaluate(() => openLogSheet('stepup')); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/stepup-sheet.png` }); }
   await app.close();
 
-  // 2. A week at target: bumps offered. Incline 48 → 43; step-ups at 40 cm → weight +2.5
+  // 2. A week at target: bumps offered. Incline 48 → 43; step-ups at 30 cm → weight +2.5
   const week = days('2026-12-16', 7);
   const rows = week.flatMap(d => [
     row(d, { pushup_variant: 'Incline', pushup_sets: 4, pushup_reps: 10, pushup_height: 48 }),
-    row(d, { stepup_variant: 'Heel Touch', stepup_sets: 3, stepup_reps: 8, stepup_height: 40, stepup_weight: 0 }, 1),
+    row(d, { stepup_variant: 'Heel Touch', stepup_sets: 3, stepup_reps: 8, stepup_height: 30, stepup_weight: 0 }, 1),
   ]);
   app = await openApp({ now: '2026-12-23T12:00:00Z', tables: { workouts: rows } });
   page = app.page;
   page.on('pageerror', e => errs.push(e.message));
-  const b = await page.evaluate(() => ({ p: posBump('pushup'), s: posBump('stepup'), np: nextPos('stepup', { cm: 25, kg: 0 }), top: nextPos('stepup', { cm: 38, kg: 0 }), floor: nextPos('pushup', { cm: 12, kg: null }) }));
+  const b = await page.evaluate(() => ({ p: posBump('pushup'), s: posBump('stepup'), np: nextPos('stepup', { cm: 15, kg: 0 }), top: nextPos('stepup', { cm: 28, kg: 0 }), floor: nextPos('pushup', { cm: 12, kg: null }) }));
   check('incline: offer 43 cm', b.p.offer?.label === '43 cm', JSON.stringify(b.p));
-  check('step-ups at 40 cm: offer 40 cm · 2.5 kg', b.s.offer?.label === '40 cm · 2.5 kg', JSON.stringify(b.s));
-  check('step-ups below 40 cm go up 5 cm, capped at 40', b.np.cm === 30 && b.np.kg === 0 && b.top.cm === 40, JSON.stringify(b));
+  check('step-ups at 30 cm: offer 30 cm · 2.5 kg', b.s.offer?.label === '30 cm · 2.5 kg', JSON.stringify(b.s));
+  check('step-ups below 30 cm go up 5 cm (15 → 20), capped at 30', b.np.cm === 20 && b.np.kg === 0 && b.top.cm === 30, JSON.stringify(b));
   check('incline under 10 cm → maxed (Try Full)', b.floor === null, JSON.stringify(b));
   await page.click('.today-row[data-program=easy]');
   await page.click('.ex-row[data-key=pushup]');

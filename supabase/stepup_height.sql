@@ -1,4 +1,4 @@
--- Heel-touch step-ups (2026-12-16): the step height and any weight held, per set.
+-- Lateral heel-touch step-ups (2026-12-16): the step height and any weight held, per set.
 -- Incline push-ups reuse workouts.pushup_height (the height of the surface the hands are on).
 -- Run in the Supabase SQL editor BEFORE logging with the new version of the app (until these columns
 -- exist, new workout sets stay on the device and keep retrying), then re-run training_log.sql.
