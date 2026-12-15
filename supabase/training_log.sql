@@ -94,8 +94,8 @@ comment on column public.training_log.variant is 'Heavy: chin-up band. Easy: var
 comment on column public.training_log.side is 'L or R for single-leg calf work; otherwise null.';
 comment on column public.training_log.kind is 'warmup, work or amrap (heavy only distinguishes these; easy and calf are all work).';
 comment on column public.training_log.set_no is 'Set number within the log entry (heavy: position within the session).';
-comment on column public.training_log.weight_kg is 'Load in kg (heavy: total incl. the 8 kg bar; calf: kettlebell).';
-comment on column public.training_log.height_cm is 'Ring height (ring push-ups, ring rows) or seat height (calf sit to stand), cm.';
+comment on column public.training_log.weight_kg is 'Load in kg (heavy: total incl. the 8 kg bar; calf: kettlebell; easy: weight held on step-ups).';
+comment on column public.training_log.height_cm is 'Ring height (ring push-ups, ring rows), hand height (incline push-ups), step height (step-ups) or seat height (calf sit to stand), cm.';
 comment on column public.training_log.e1rm_kg is 'Estimated 1-rep max (Epley: weight × (1 + reps/30), counting at most 12 reps, so longer sets are scored conservatively) for heavy work/amrap sets with a weight.';
 comment on column public.training_log.lead_band is 'Mixed chin-up sets: band of the lead (first, lighter) segment; null with lead_reps set = unassisted. Null for every other set.';
 comment on column public.training_log.lead_reps is 'Mixed chin-up sets: reps on the lead band, done first.';
