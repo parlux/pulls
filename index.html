@@ -2343,6 +2343,7 @@ function depthPool(list, boxCm) {
 // earlier set was that heavy (that's a weight best). deeper marks the first set at a box lower than any before.
 // The first session sets none.
 function liftPRs(ex, sets) {
+  if (ex === 'chin-up') return chinPRs(sets);
   const key = s => `${s.date || ''} ${s.timestamp || ''} ${String(s.position ?? 0).padStart(5, '0')}`;
   const list = sets.filter(s => s.exercise === ex && (s.kind === 'work' || s.kind === 'amrap') && e1rm(s.weightKg, s.reps) != null)
     .sort((a, b) => key(a).localeCompare(key(b)));
@@ -2365,6 +2366,30 @@ function liftPRs(ex, sets) {
       if (pr.e1rm || pr.weight || pr.reps || pr.deeper) out[s.id] = pr;
     }
     seen.push({ e, weightKg: s.weightKg, reps: s.reps, boxHeightCm: box });
+  });
+  return out;
+}
+
+// Chin-ups have no weight, so their bests go by band: a rep max is more reps than any earlier set on the same band
+// or a harder one (less help, or none). `hard` ranks the band (0 = most help) and `band` names it ('' = no band).
+// Sets before CHIN_BAND_SINCE have no band recorded (it wasn't tracked yet), so they're left out.
+// The first session with bands sets none. { [setId]: { reps: { value, prev, band, hard } } }
+const CHIN_BAND_SINCE = '2026-12-04';
+const chinHard = s => { const i = HEAVY_PROGRAM.bands.indexOf(s.band || ''); return s.band ? (i < 0 ? null : i) : HEAVY_PROGRAM.bands.length; };
+function chinPRs(sets) {
+  const key = s => `${s.date || ''} ${s.timestamp || ''} ${String(s.position ?? 0).padStart(5, '0')}`;
+  const list = sets.filter(s => s.exercise === 'chin-up' && (s.kind === 'work' || s.kind === 'amrap') && s.reps >= 1
+    && (s.date || '') >= CHIN_BAND_SINCE && chinHard(s) != null).sort((a, b) => key(a).localeCompare(key(b)));
+  const out = {}, seen = [];
+  const first = list[0]?.sessionId;
+  list.forEach(s => {
+    const hard = chinHard(s);
+    if (s.sessionId !== first) {
+      const harder = seen.filter(p => p.hard >= hard);
+      const best = harder.length ? Math.max(...harder.map(p => p.reps)) : null;
+      if (best != null && s.reps > best) out[s.id] = { reps: { value: s.reps, prev: best, band: s.band || '', hard } };
+    }
+    seen.push({ hard, reps: s.reps });
   });
   return out;
 }
@@ -2994,7 +3019,8 @@ function mergePRs(list) {
     if (!pr[k]) return;
     if (k === 'reps') {
       const o = out.reps, r = pr.reps;
-      if (!o || r.weightKg > o.weightKg || (r.weightKg === o.weightKg && r.value > o.value)) out.reps = { ...r, ...(o && o.weightKg === r.weightKg ? { prev: Math.min(o.prev, r.prev) } : {}) };
+      const w = x => x.hard ?? x.weightKg; // chin-ups rank by band
+      if (!o || w(r) > w(o) || (w(r) === w(o) && r.value > o.value)) out.reps = { ...r, ...(o && w(o) === w(r) ? { prev: Math.min(o.prev, r.prev) } : {}) };
       return;
     }
     const o = out[k], lower = k === 'deeper';
@@ -3007,8 +3033,8 @@ function mergePRs(list) {
 }
 
 const hsAt = x => x.at != null ? ` at ${x.at} cm` : '';
-const hsRepAt = r => `${fmtKg(r.weightKg)} kg${r.at != null ? ` (${r.at} cm)` : ''}`;
-const hsPRText = pr => [pr.reps && `Rep max at ${hsRepAt(pr.reps)}: <span class="nw"><b class="rm">${pr.reps.value} reps</b> (+${pr.reps.value - pr.reps.prev})</span>`,
+const hsRepAt = r => r.band != null ? `on ${h(hsBandText(r.band || 'None'))}` : `at ${fmtKg(r.weightKg)} kg${r.at != null ? ` (${r.at} cm)` : ''}`;
+const hsPRText = pr => [pr.reps && `Rep max ${hsRepAt(pr.reps)}: <span class="nw"><b class="rm">${pr.reps.value} reps</b> (+${pr.reps.value - pr.reps.prev})</span>`,
   pr.e1rm && `New best e1RM${hsAt(pr.e1rm)}: <span class="nw"><b>${fmtKg(pr.e1rm.value)} kg</b> (+${fmtKg(pr.e1rm.value - pr.e1rm.prev)})</span>`,
   pr.weight && `Heaviest yet${hsAt(pr.weight)}${pr.e1rm ? '' : ':'} <b>${fmtKg(pr.weight.value)} kg</b> (+${fmtKg(pr.weight.value - pr.weight.prev)})`,
   pr.deeper && `Lowest box yet: <b>${pr.deeper.value} cm</b> (−${pr.deeper.prev - pr.deeper.value})`].filter(Boolean).join(' · ');
@@ -3301,7 +3327,7 @@ function renderHeavySession() {
       ${h(x.label)}<small>${l ? `${n - l}/${n}` : '✓'}</small></button>`;
   }).join('');
 
-  const prs = hsBarbell(blk) ? liftPRs(blk.exercise, heavySets) : {};
+  const prs = hsBarbell(blk) || blk.exercise === 'chin-up' ? liftPRs(blk.exercise, heavySets) : {};
   const rows = blk.slots.map(slot => {
     const logged = blk.done[slot.pos];
     const pr = logged && prs[logged.id];
@@ -5393,7 +5419,7 @@ function liftSessionLifts(session, sets) {
 
 function liftSessionLine(l) {
   const { e1rm: e, weight: w, reps: r, deeper: d } = l.prs;
-  const flags = [r && `Rep max ${r.value} × ${fmtKg(r.weightKg)} kg${r.at != null ? ` at ${r.at} cm` : ''}`, e && `Best e1RM${hsAt(e)} ${fmtKg(e.value)} kg`, w && `Heaviest${hsAt(w)} ${fmtKg(w.value)} kg`, d && `Lowest box ${d.value} cm`].filter(Boolean).join(' · ');
+  const flags = [r && (r.band != null ? `Rep max ${r.value} on ${hsBandText(r.band || 'None')}` : `Rep max ${r.value} × ${fmtKg(r.weightKg)} kg${r.at != null ? ` at ${r.at} cm` : ''}`), e && `Best e1RM${hsAt(e)} ${fmtKg(e.value)} kg`, w && `Heaviest${hsAt(w)} ${fmtKg(w.value)} kg`, d && `Lowest box ${d.value} cm`].filter(Boolean).join(' · ');
   return `<div class="ls-lift"><span>${h(l.label)}</span><span>${h(hsSetsText(l.work))}${l.work[0].boxHeightCm != null ? ` · ${l.work[0].boxHeightCm} cm box` : ''}`
     + `${flags ? `<small>${h(flags)}</small>` : ''}${l.reset ? '<small class="reset">Missed → reset</small>' : ''}</span></div>`;
 }

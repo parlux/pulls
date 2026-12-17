@@ -196,4 +196,17 @@ session('2026-03-02', [['box-squat', five(50, 8)]]);
 session('2026-03-04', [['box-squat', boxAt(64, five(51, 9))]]);
 check('depth: box squats without a height count as 64 cm', P.liftPRs('box-squat', sets)[sets[5].id]?.e1rm?.prev === 63.3 && !P.liftPRs('box-squat', sets)[sets[5].id].deeper);
 
+// Chin-ups: rep maxes by band (the real Dec sets). Sets before bands were tracked (no band) are left out.
+const chin = (id, sessionId, date, band, reps) => ({ id, sessionId, date, exercise: 'chin-up', position: 350, kind: 'work', weightKg: null, reps, band });
+const cs = [chin('o1', 'o', '2026-09-19', null, 10),
+  chin('a1', 'a', '2026-12-04', 'Purple + Orange + Red', 9), chin('a2', 'a', '2026-12-04', 'Purple + Orange + Red', 6),
+  chin('b1', 'b', '2026-12-09', 'Purple + Orange', 5), chin('b2', 'b', '2026-12-09', 'Purple + Orange + Red', 7),
+  chin('c1', 'c', '2026-12-14', 'Purple + Orange', 5), chin('c2', 'c', '2026-12-14', 'Purple + Orange + Red', 6),
+  chin('d1', 'd', '2026-12-18', 'Purple + Orange', 8), chin('d2', 'd', '2026-12-18', 'Purple', 3)];
+const cp = P.liftPRs('chin-up', cs);
+check('chin-up: 8 on Purple + Orange beats 5 (old no-band 10 ignored; easier band ignored)',
+  cp.d1?.reps?.value === 8 && cp.d1.reps.prev === 5 && cp.d1.reps.band === 'Purple + Orange', JSON.stringify(cp.d1));
+check('chin-up: first time on a harder band and equal reps are not PRs; first band session sets none',
+  !cp.d2 && !cp.c1 && !cp.a1 && !cp.b1 && !cp.b2, JSON.stringify(cp));
+
 done();

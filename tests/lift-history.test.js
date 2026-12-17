@@ -17,6 +17,7 @@ const tables = () => ({
   heavy_sessions: [sess(A, 5), sess(B, 3, { day: 'deadlift', note: 'tired' }), sess(T, 0), ...old.map((x, i) => sess(x, 20 + i * 2))],
   heavy_sets: [
     ...three(A, 5, 'box-squat', 48, 8, { box: 64 }), ...three(A, 5, 'bench', 40, 6),
+    set(A, 5, 'chin-up', 'work', null, 5, { band: 'Purple' }),
     set(B, 3, 'deadlift', 'warmup', 30, 5), set(B, 3, 'deadlift', 'amrap', 60, 7),
     set(B, 3, 'seated-press', 'work', 30, 5), set(B, 3, 'seated-press', 'work', 30, 4), set(B, 3, 'seated-press', 'amrap', 30, 3),
     set(T, 0, 'squat-assisted-full-depth', 'warmup', null, 5), set(T, 0, 'box-squat', 'warmup', 24, 5, { box: 64 }),
@@ -50,6 +51,7 @@ const shot = async (page, name) => { if (process.env.SHOTS) await page.screensho
   check('today: "Today · Squat day · 52 min", box height, warm-ups and squat prep when open', /^Today Squat day · 52 min/.test(cards[0].text) && /50 kg × 5, 5, 9 · 64 cm box/.test(cards[0].text)
     && /Squat prep .*× 5/.test(cards[0].text) && /Box squat Warm-up 24 kg × 5/.test(cards[0].text), cards[0].text);
   check('today: new bests flagged (box squat e1RM)', /Best e1RM/.test(cards[0].text), cards[0].text);
+  check('today: chin-up rep max flagged by band', /Rep max 7 on Purple/.test(cards[0].text), cards[0].text);
   check('missed press marked as reset; note hidden until opened', /Missed → reset/.test(cards[1].text) && /Deadlift day/.test(cards[1].text) && !/tired/.test(cards[1].text), cards[1].text);
   await shot(page, 'h2-sessions');
 
