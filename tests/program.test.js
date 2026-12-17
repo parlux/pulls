@@ -41,10 +41,10 @@ reset(); session('2026-01-05', [['deadlift', [{ w: 30, r: 5, kind: 'warmup' }, {
 check('deadlift success: +2 kg, warm-ups ignored', target('deadlift').weightKg === 72);
 reset(); session('2026-01-05', [['seated-press', five(20, 11)]]);
 check('press 10+ reps: double jump on by default (+2)', target('seated-press').weightKg === 22 && target('seated-press').from.doubleOffered);
-reset(); session('2026-01-05', [['box-squat', five(40, 14)]]);
-check('squat 10+ reps: double jump on by default (+2)', target('box-squat').weightKg === 42);
-reset(); session('2026-01-05', [['box-squat', five(40, 14, { dj: false })]]);
-check('squat double jump turned off on the AMRAP screen: +1', target('box-squat').weightKg === 41);
+reset(); session('2026-01-05', [['box-squat', five(30, 14)]]);
+check('squat 10+ reps: double jump on by default (+2)', target('box-squat').weightKg === 32);
+reset(); session('2026-01-05', [['box-squat', five(30, 14, { dj: false })]]);
+check('squat double jump turned off on the AMRAP screen: +1', target('box-squat').weightKg === 31);
 reset(); session('2026-01-05', [['seated-press', five(20, 12, { dj: false })]]);
 check('press double jump declined: +1', target('seated-press').weightKg === 21);
 reset(); session('2026-01-05', [['bench', [{ w: 30, r: 5 }, { w: 50, r: 5 }, { w: 50, r: 6 }]]]);
@@ -55,18 +55,18 @@ reset(); session('2026-01-05', [['bench', five(97, 6)]]);
 check('97 + 1 = 98 kg is still loadable', target('bench').weightKg === 98 && target('bench').loadable === true);
 reset(); session('2026-01-05', [['bench', five(98, 12, { dj: true })]]);
 check('100 kg cannot be loaded: nearest is 98', target('bench').weightKg === 100 && !target('bench').loadable && target('bench').nearestKg === 98);
-// ── Box squat height: climb until e1RM reaches 65 kg, then lower the box 2 cm and drop 10% ──
+// ── Box squat height: climb until e1RM reaches 50 kg, then lower the box 2 cm and drop 10% ──
 const boxAt = (cm, sets) => sets.map(x => ({ ...x, box: cm }));
 reset(); session('2026-01-05', [['box-squat', five(34, 6)]]);
 check('box squat without a recorded height counts as 64 cm', target('box-squat').boxHeightCm === 64 && target('box-squat').weightKg === 35 && !target('box-squat').lowered);
-reset(); session('2026-01-05', [['box-squat', boxAt(64, five(54, 6))]]);
-check('54 kg × 6 (e1RM 64.8) at 64 cm → 55 kg, same box', target('box-squat').weightKg === 55 && target('box-squat').boxHeightCm === 64 && !target('box-squat').lowered);
-reset(); session('2026-01-05', [['box-squat', boxAt(64, five(55, 6))]]);
-check('55 kg × 6 (e1RM 66) at 64 cm → box 62 cm at 49 kg (55 − 10%, rounded down)', target('box-squat').boxHeightCm === 62 && target('box-squat').weightKg === 49 && target('box-squat').lowered);
-reset(); session('2026-01-05', [['box-squat', boxAt(62, five(49, 6))]]);
-check('then climbs again at the new height: 50 kg at 62 cm', target('box-squat').weightKg === 50 && target('box-squat').boxHeightCm === 62);
-reset(); session('2026-01-05', [['box-squat', boxAt(64, five(52, 5))]]);
-check('a 5 on the last set counts too: 52 × 5 is e1RM 60.7, so no drop', !target('box-squat').lowered);
+reset(); session('2026-01-05', [['box-squat', boxAt(64, five(41, 6))]]);
+check('41 kg × 6 (e1RM 49.2) at 64 cm → 42 kg, same box', target('box-squat').weightKg === 42 && target('box-squat').boxHeightCm === 64 && !target('box-squat').lowered);
+reset(); session('2026-01-05', [['box-squat', boxAt(64, five(42, 6))]]);
+check('42 kg × 6 (e1RM 50.4) at 64 cm → box 62 cm at 37 kg (42 − 10%, rounded down)', target('box-squat').boxHeightCm === 62 && target('box-squat').weightKg === 37 && target('box-squat').lowered);
+reset(); session('2026-01-05', [['box-squat', boxAt(62, five(37, 6))]]);
+check('then climbs again at the new height: 38 kg at 62 cm', target('box-squat').weightKg === 38 && target('box-squat').boxHeightCm === 62);
+reset(); session('2026-01-05', [['box-squat', boxAt(64, five(42, 5))]]);
+check('a 5 on the last set counts too: 42 × 5 is e1RM 49, so no drop', !target('box-squat').lowered);
 reset(); session('2026-01-05', [['box-squat', boxAt(64, five(58, 4))]]);
 check('a failed session resets as usual and keeps the box, whatever its e1RM', target('box-squat').weightKg === 52 && target('box-squat').boxHeightCm === 64 && !target('box-squat').lowered);
 

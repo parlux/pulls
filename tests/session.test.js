@@ -1,5 +1,7 @@
 // Phase 3: the heavy session screen. Made-up numbers.
-const { openApp, check, done, heavyFirst, heavyPlan } = require('./harness');
+const { openApp, check, done, heavyFirst, heavyPlan, ROOT } = require('./harness');
+// These box squat fixtures (40 kg × 9 and up) date from the 65 kg box goal: keep it so they test what they were written for
+const HTML = require('fs').readFileSync(require('path').join(ROOT, 'index.html'), 'utf8').replace(/goalE1rmKg: \d+/, 'goalE1rmKg: 65');
 const sess = (id, date) => ({ id, date, started_at: date + 'T07:00:00+11:00', finished_at: date + 'T07:40:00+11:00', day: null, program: 'hevy', note: '', source: 'hevy', timestamp: date + 'T07:00:00+11:00' });
 let p = 0;
 const set = (sid, date, exercise, kind, w, r) => ({ id: `00000000-0000-4000-8000-${String(++p).padStart(12, '0')}`, session_id: sid, date, exercise, lift: '', position: p, kind,
@@ -22,7 +24,7 @@ const logged = page => page.evaluate(() => { const s = activeHeavySession(); ret
 const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.click('#hsLogBtn'); };
 
 (async () => {
-  const app = await openApp({ tables: tables() });
+  const app = await openApp({ html: HTML, tables: tables() });
   const { page } = app;
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await heavyFirst(page);
@@ -137,7 +139,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await app.close();
 
   // ── AMRAP: rep grid, result, double jump ──
-  const app2 = await openApp({ tables: tables() });
+  const app2 = await openApp({ html: HTML, tables: tables() });
   const p2 = app2.page;
   p2.on('pageerror', e => errs.push(e.message));
   await heavyFirst(p2);
@@ -259,7 +261,7 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   await app2.close();
 
   // ── In-session changes ──
-  const app3 = await openApp({ tables: tables() });
+  const app3 = await openApp({ html: HTML, tables: tables() });
   const p3 = app3.page;
   p3.on('pageerror', e => errs.push(e.message));
   await heavyFirst(p3);
