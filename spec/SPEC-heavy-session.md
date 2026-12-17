@@ -30,7 +30,7 @@ A **Heavy** card at the top of the current Today page: "Day: Seated press 14 · 
 **Log button:** one big button.
 - **Fixed-rep sets** (warm-ups, the first two work sets): "Done · 5 reps". A −/+ stepper sits beside it for when I fall short.
 - **Rep-range sets** (chin-ups and rows, 6–8 to failure): a rep picker.
-- **AMRAP sets:** a rep grid (1–20+). On barbell lifts, the fewest reps that would beat the lift's best e1RM at today's weight is outlined on the grid, with "New e1RM best at 6 reps · best 30.8 kg" above it. Hidden in a lift's first session and when it would take more than 12 reps (the e1RM cap), e.g. after a reset. Added 2026-12-06. Logging shows the result:
+- **AMRAP sets:** a rep grid (1–20+). On barbell lifts, the fewest reps that would beat the lift's best e1RM at today's weight is outlined on the grid, with "New e1RM best at 6 reps · best 30.8 kg" above it. Hidden in a lift's first session and when it would take more than 12 reps (the e1RM cap), e.g. after a reset. Added 2026-12-06. **Update 2026-12-17:** two chase cards sit above the grid instead of the line. **Rep max · 26 kg** (blue): one more than the most reps done at this weight or heavier (at this box or lower for box squats), with "best 5 · 17 Dec", "best 7 @ 27.5" when the record was heavier, or "Any reps · first time at 26 kg+". **e1RM best** (amber): as before. Each target is ringed on the grid in its colour, tagged RM / e1; one button gets both rings when they match. The history sheet adds a **Rep maxes** table: best reps at each weight that beats every heavier weight, with its e1RM and date, the latest day's marked NEW. Logging shows the result:
   - "Next box squat: 35 kg (+1)", or "Reset: 36 kg", or
   - on 10+ reps, the **double jump** toggle with the program's default.
 
@@ -65,7 +65,7 @@ If the screen is left open, it keeps counting.
 ## Lift history and new bests
 
 - **History:** tapping the lift header opens that exercise's history (variants kept apart): best e1RM and heaviest weight with their dates, an e1RM line over the last 12 sessions (resets in red), and the last 5 sessions' work sets, with box height and resets marked. Chin-ups and rows show reps with band or height.
-- **New bests:** a logged work or last set that beats every earlier set of that exercise gets a chip: **E1RM PR** (main) or **KG PR** (weight only). The panel shows "New best e1RM: 69.7 kg (+4.7)" and/or "Heaviest yet: 51 kg (+1)" until the next set, and the finish summary lists each lift's bests. Warm-ups, chin-ups and rows don't count, and an exercise's first session sets none. No sound.
+- **New bests:** a logged work or last set that beats every earlier set of that exercise gets a chip: **E1RM PR** (main) or **KG PR** (weight only). A set with more reps than any earlier set at its weight or heavier also gets a blue **REP PR** chip and "Rep max at 26 kg: 10 reps (+5)" (added 2026-12-17; not when nothing that heavy was done before, which is a KG PR). The panel shows "New best e1RM: 69.7 kg (+4.7)" and/or "Heaviest yet: 51 kg (+1)" until the next set, and the finish summary lists each lift's bests. Warm-ups, chin-ups and rows don't count, and an exercise's first session sets none. No sound.
 - e1RM is Epley with reps capped at 12 (`e1rm`, `liftStats`, `liftPRs` in the program section, shared with Stats).
 
 ## Screen

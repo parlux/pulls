@@ -158,12 +158,15 @@ const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.c
   check('AMRAP shows a rep grid', await p2.isVisible('.hs-grid'));
   t = await text(p2, '.hs-panel');
   check('AMRAP at 26 kg: e1RM best at 6 reps (beats 30.8), 6 marked on the grid',
-    /New e1RM best at 6 reps · best 30\.8 kg/.test(t) && (await p2.$$eval('.hs-grid button.pr', b => b.map(x => x.textContent))).join() === '6', t);
+    /E1RM BEST 6 reps best 30\.8 kg/i.test(t) && (await p2.$$eval('.hs-grid button.pr', b => b.map(x => x.textContent))).join() === 'RMe16', t);
+  check('AMRAP at 26 kg: rep max at 6 (best 5 at 26 kg+, today\'s work sets), the same button ringed blue too',
+    /REP MAX · 26 KG 6 reps best 5/i.test(t) && (await p2.$$eval('.hs-grid button.rm', b => b.length)) === 1, t);
   await p2.click('.hs-grid button:nth-child(10)');
   await shot(p2, '5-amrap-grid');
   await tapLog(p2, 1);
   t = await text(p2, '.hs-panel');
-  check('press 26 × 10: new best e1RM 34.7 kg (+3.9), E1RM PR chip', /New best e1RM: 34\.7 kg \(\+3\.9\)/.test(t) && (await p2.$$('.hs-set.amrap .pr-chip:not(.vol)')).length === 1, t);
+  check('press 26 × 10: new best e1RM 34.7 kg (+3.9), E1RM PR chip', /New best e1RM: 34\.7 kg \(\+3\.9\)/.test(t) && /Rep max at 26 kg: 10 reps \(\+5\)/.test(t)
+    && (await p2.$$('.hs-set.amrap .pr-chip:not(.vol):not(.rm)')).length === 1 && (await p2.$$('.hs-set.amrap .pr-chip.rm')).length === 1, t);
   check('press 10 reps: double jump offered, on by default → 28 (+2)', /Next seated press: 28 kg \(\+2\)/.test(t) && await p2.isChecked('.hs-double input'), t);
   await shot(p2, '5-amrap-result');
   await p2.click('.hs-double input');

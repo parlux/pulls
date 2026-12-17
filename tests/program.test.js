@@ -152,6 +152,13 @@ const t32 = P.prTarget('bench', sets, 32, 'today'), t35 = P.prTarget('bench', se
 check('prTarget: 32 kg → 6 reps to beat 38; 35 kg → 3', t32?.reps === 6 && t32.best === 38 && t35?.reps === 3, JSON.stringify([t32, t35]));
 check('prTarget: none when it needs more than 12 reps', P.prTarget('bench', sets, 27, 'today') === null);
 check('prTarget: none in the first session of a lift', P.prTarget('bench', sets.filter(x => x.sessionId === sets[0].sessionId).map(x => ({ ...x })), 40, sets[0].sessionId) === null);
+// Rep max: bench 30 × 8 (Feb 2), 31 × 5, 32 × 5/4/4 → 31 kg: best at 31+ is 5 → 6; 30 kg: 8 → 9; 33 kg: first time
+const r31 = P.repTarget('bench', sets, 31, 'today'), r30 = P.repTarget('bench', sets, 30, 'today');
+check('repTarget: 31 kg → 6 (best 5); 30 kg → 9 (best 8, Feb 2); 33 kg first time; none in the first session',
+  r31?.reps === 6 && r31.best === 5 && r30?.reps === 9 && r30.date === '2026-02-02' && P.repTarget('bench', sets, 33, 'today')?.first === true
+  && P.repTarget('bench', sets.filter(x => x.sessionId === sets[0].sessionId), 30, sets[0].sessionId) === null, JSON.stringify([r31, r30]));
+check('repTarget: 32 × 8 then counts as a rep max of 32 × 5', prs2.x?.reps?.value === 8 && prs2.x.reps.prev === 5 && prs2.x.reps.weightKg === 32, JSON.stringify(prs2.x));
+check('repMaxes: heaviest weights whose reps beat all heavier ones', JSON.stringify(P.repMaxes('bench', sets).map(r => `${r.weightKg}x${r.reps}`)) === '["30x8","32x5"]', JSON.stringify(P.repMaxes('bench', sets)));
 check('prTarget: none for an unknown lift', P.prTarget('deadlift-x', sets, 40, 'today') === null);
 
 // ── Box depth: bests count against sets at the same box or lower; e1RM adjusted to 64 cm at 1.5%/cm ──
@@ -166,7 +173,16 @@ check('depth: first set at 62 cm is a lowest-box best (−2) and heaviest overal
   dp[s3[0].id]?.deeper?.value === 62 && dp[s3[0].id].deeper.prev === 64 && dp[s3[0].id].weight?.value === 52 && dp[s3[0].id].weight.at === undefined && !dp[s3[0].id].e1rm, JSON.stringify(dp[s3[0].id]));
 check('depth: 52 × 6 at 62 cm is a best e1RM at 62 cm (62.4 over 60.7), not overall',
   dp[s3[2].id]?.e1rm?.value === 62.4 && dp[s3[2].id].e1rm.prev === 60.7 && dp[s3[2].id].e1rm.at === 62 && !dp[s3[2].id].deeper, JSON.stringify(dp[s3[2].id]));
-check('depth: after the drop, 47 × 9 (61.1) sets nothing at 62 cm', sets.filter(x => x.date === '2026-03-09').every(x => !dp[x.id]));
+const s4 = sets.filter(x => x.date === '2026-03-09');
+check('depth: after the drop, 47 × 9 (61.1) sets no e1RM, weight or depth best at 62 cm', s4.every(x => !dp[x.id] || (!dp[x.id].e1rm && !dp[x.id].weight && !dp[x.id].deeper)));
+check('depth: 47 × 9 is a rep max (9 beats 8 × 50 at 64 cm, overall); the 47 × 5s are not', !dp[s4[0].id] && !dp[s4[1].id]
+  && dp[s4[2].id]?.reps?.value === 9 && dp[s4[2].id].reps.prev === 6 && dp[s4[2].id].reps.weightKg === 47 && dp[s4[2].id].reps.at === undefined, JSON.stringify(dp[s4[2].id]));
+// repTarget at the box: at 62 cm, 47 kg's best (52 × 6 at 62 cm) → 7, a best only at 62; at 64 cm, 50 × 8 → 9
+const r62 = P.repTarget('box-squat', sets.filter(x => x.date !== '2026-03-09'), 47, 'today', 62), r64 = P.repTarget('box-squat', sets.filter(x => x.date !== '2026-03-09'), 47, 'today', 64);
+check('repTarget: depth-aware, with the record\'s weight and date', r62?.reps === 7 && r62.best === 6 && r62.weightKg === 52 && r62.date === '2026-03-06' && r62.at === 62
+  && r64?.reps === 9 && r64.weightKg === 50 && r64.at === undefined, JSON.stringify([r62, r64]));
+check('repTarget: first time this heavy → any reps', P.repTarget('box-squat', sets, 60, 'today', 62)?.first === true);
+
 check('depthAdj: 62.4 at 62 cm → 64.3 at 64 cm; nothing for bench or without a box',
   P.depthAdj('box-squat', 62.4, 62) === 64.3 && P.depthAdj('box-squat', 60, 64) === 60 && P.depthAdj('bench', 60, 62) === null && P.depthAdj('box-squat', 60, null) === null);
 const ds = P.liftStats('box-squat', P.heavyHistory(sessions, sets));
