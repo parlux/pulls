@@ -562,7 +562,15 @@
   .kpi span:last-child { font-size: 11px; color: var(--muted); }
 
   /* Lift stats: past sessions, newest first; tap one for warm-ups and its note */
-  .ls-head { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 26px 2px 10px; }
+  .ls-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 26px 2px 10px; }
+  .ls-mode { display: flex; gap: 4px; }
+  .ls-mode button { min-height: 32px; padding: 0 12px; background: transparent; border: 1px solid var(--border); border-radius: 16px; color: var(--muted);
+    font-family: var(--font-body); font-size: 12px; font-weight: 700; cursor: pointer; }
+  .ls-mode button.active { background: var(--surface); color: var(--text); border-color: var(--muted); }
+  .ls-also { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 2px 0 4px; }
+  .lift-pick { display: block; margin: 8px auto 0; min-height: 36px; padding: 0 14px; background: transparent; border: 1px solid var(--border); border-radius: 18px;
+    color: var(--text); font-family: var(--font-body); font-size: 12px; font-weight: 700; cursor: pointer; }
+  .lift-pick:empty { display: none; }
   .ls-list { display: grid; gap: 8px; }
   .ls-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
   .ls-card.open-now { border-color: var(--accent2); }
@@ -5237,11 +5245,24 @@ function liftExercises() {
 
 function setLiftEx(ex) {
   liftEx = ex;
+  lsShown = LS_PAGE;
   renderLiftProgress();
+  renderLiftSessions();
   const a = document.querySelector('#liftPills .active');
   if (a) a.parentElement.scrollLeft = a.offsetLeft - 20;
 }
 function setLiftRange(r) { liftRange = r; renderLiftProgress(); }
+
+// Tapping a point on the lift chart offers a button to that day's session in the list below
+function liftPickAt(pts) {
+  return (e, _, chart) => {
+    const hit = chart.getElementsAtEventForMode(e, 'nearest', { intersect: false, axis: 'x' }, false)[0];
+    const p = hit && pts[hit.index], btn = document.getElementById('liftPick');
+    if (!p || !btn) return;
+    btn.dataset.session = p.sessionId;
+    btn.textContent = `Open ${fmtDow(p.date).slice(0, 3)} ${fmtDate(p.date)} session ›`;
+  };
+}
 
 function renderLiftProgress() {
   const el = document.getElementById('liftProgress');
@@ -5299,6 +5320,7 @@ function renderLiftProgress() {
       </div>
       <div class="lift-headline" id="liftHeadline">e1RM ${fmtKg(latest.e1rm)} kg · best ${fmtKg(st.bestE1rm.value)}${d == null ? '' : ` · ${d > 0 ? '+' : ''}${fmtKg(d)} kg over ${rangeLbl}`}</div>
       <div class="focus-chart"><canvas id="liftChart"></canvas></div>
+      <button class="lift-pick" id="liftPick" onclick="lsJump(this.dataset.session)"></button>
       <div class="lift-legend"><span class="e">e1RM</span>${showAdj ? `<span class="a">At ${box.startCm} cm equiv.</span>` : ''}<span class="w">Top weight</span>${pts.some(reset) ? '<span class="r">Reset</span>' : ''}</div>
       <div class="kpis">
         <div class="kpi"><span class="focus-lbl">Best e1RM</span><b>${fmtKg(st.bestE1rm.value)}</b><span>kg · ${fmtDate(st.bestE1rm.date)}</span></div>
@@ -5328,7 +5350,7 @@ function renderLiftProgress() {
         borderColor: '#85828a88', borderWidth: 1.4, borderDash: [4, 3], tension: 0.2, pointRadius: 0, pointHoverRadius: 3, spanGaps: true,
       }, ...adjSet] },
       options: {
-        responsive: true, maintainAspectRatio: false, parsing: true,
+        responsive: true, maintainAspectRatio: false, parsing: true, onClick: liftPickAt(pts),
         plugins: { legend: { display: false }, ...(box ? { variantBands: { runs: boxRuns } } : {}), tooltip: { ...tooltip, callbacks: {
           title: items => fmtDate(pts[items[0].dataIndex].date),
           label: item => {
@@ -5370,6 +5392,7 @@ function renderLiftProgress() {
       <span class="focus-delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d == null ? '1 session' : d === 0 ? `No change over ${rangeLbl}` : `${d > 0 ? '▲' : '▼'} ${Math.abs(d)} over ${rangeLbl}`}</span>
     </div>
     <div class="focus-chart"><canvas id="liftChart"></canvas></div>
+      <button class="lift-pick" id="liftPick" onclick="lsJump(this.dataset.session)"></button>
     <div class="kpis">
       <div class="kpi"><span class="focus-lbl">Last session</span><b>${lr.reps ?? '–'}</b><span>${h(hsSetsText(lr.sets))}</span></div>
       <div class="kpi"><span class="focus-lbl">${liftEx === 'chin-up' ? 'Band changes' : 'Position changes'}</span><b>${changes}</b><span>in ${rangeLbl === 'All' ? 'all time' : rangeLbl}</span></div>
@@ -5383,7 +5406,7 @@ function renderLiftProgress() {
       pointBorderWidth: rows.map((_, i) => i === last ? 2 : 1), pointRadius: rows.map((_, i) => i === last ? 5 : 3), pointHoverRadius: 6,
     }] },
     options: {
-      responsive: true, maintainAspectRatio: false,
+      responsive: true, maintainAspectRatio: false, onClick: liftPickAt(pts),
       plugins: { legend: { display: false }, variantBands: { runs }, tooltip: { ...tooltip, callbacks: {
         title: items => fmtDate(rows[items[0].dataIndex].date),
         label: item => hsSetsText(rows[item.dataIndex].sets),
@@ -5402,6 +5425,14 @@ function renderLiftProgress() {
 const LS_PAGE = 10;
 let lsShown = LS_PAGE;
 const lsOpen = new Set(); // open cards survive a re-render (sync)
+const LS_ALL_KEY = 'pulls_lift_sessions_all_v1';
+let lsAll = (() => { try { return localStorage.getItem(LS_ALL_KEY) === '1'; } catch (e) { return false; } })();
+function setLsAll(v) {
+  lsAll = v;
+  lsShown = LS_PAGE;
+  try { localStorage.setItem(LS_ALL_KEY, v ? '1' : '0'); } catch (e) {}
+  renderLiftSessions();
+}
 
 // One session's lifts in the order done: [{ ex, label, work, warm, prs, reset }]. Warm-up-only exercises (squat prep) go under warm
 function liftSessionLifts(session, sets) {
@@ -5424,35 +5455,60 @@ function liftSessionLine(l) {
     + `${flags ? `<small>${h(flags)}</small>` : ''}${l.reset ? '<small class="reset">Missed → reset</small>' : ''}</span></div>`;
 }
 
-function liftSessionCard({ session, sets }, today) {
-  const { lifts, prep } = liftSessionLifts(session, sets);
+// With `only`, the closed card shows just that lift; the session's other lifts go in the open part
+function liftSessionCard({ session, sets }, today, only) {
+  const { lifts: all, prep } = liftSessionLifts(session, sets);
+  const lifts = only ? all.filter(l => l.ex === only) : all, others = only ? all.filter(l => l.ex !== only) : [];
   const open = !session.finishedAt && session.source === 'app';
   const when = session.date === today ? 'Today' : session.date === addDaysKey(today, -1) ? 'Yesterday' : `${fmtDow(session.date).slice(0, 3)} ${fmtDate(session.date)}`;
   const mins = session.startedAt && session.finishedAt ? Math.round((Date.parse(session.finishedAt) - Date.parse(session.startedAt)) / 60000) : null;
   const meta = [session.day ? `${session.day[0].toUpperCase()}${session.day.slice(1)} day` : '', open ? 'in progress' : mins > 0 ? `${mins} min` : ''].filter(Boolean).join(' · ');
   const warm = [prep.length && `<div class="ls-lift"><span>Squat prep</span><span>${h(prep.map(s => `${heavyLabel(s.exercise)} ${s.seconds != null ? `${s.seconds} s` : `× ${s.reps ?? '–'}`}`).join(' · '))}</span></div>`,
-    ...lifts.filter(l => l.warm.length).map(l => `<div class="ls-lift"><span>${h(l.label)}</span><span>Warm-up ${h(hsSetsText(l.warm))}</span></div>`)].filter(Boolean).join('');
-  const more = warm || session.note ? `<div class="ls-more">${warm || '<div class="ls-lift"><span></span><span>No warm-ups logged</span></div>'}${session.note ? `<div class="ls-note">${h(session.note)}</div>` : ''}</div>` : '';
+    ...all.filter(l => l.warm.length).map(l => `<div class="ls-lift"><span>${h(l.label)}</span><span>Warm-up ${h(hsSetsText(l.warm))}</span></div>`)].filter(Boolean).join('');
+  const also = others.length ? `<div class="ls-also">Also this session</div>${others.map(liftSessionLine).join('')}<div class="ls-also">Warm-ups</div>` : '';
+  const more = warm || session.note || also ? `<div class="ls-more">${also}${warm || '<div class="ls-lift"><span></span><span>No warm-ups logged</span></div>'}${session.note ? `<div class="ls-note">${h(session.note)}</div>` : ''}</div>` : '';
   return `<details class="ls-card${open ? ' open-now' : ''}" data-session="${h(session.id)}"${lsOpen.has(session.id) ? ' open' : ''} ontoggle="lsOpen[this.open ? 'add' : 'delete'](this.dataset.session)">
     <summary><div class="ls-top"><span>${h(when)}</span><span>${h(meta)}</span></div>${lifts.map(liftSessionLine).join('') || '<div class="ls-lift"><span></span><span>Warm-ups only</span></div>'}</summary>${more}</details>`;
 }
 
 function renderLiftSessions() {
   const el = document.getElementById('liftSessions');
-  const all = heavyHistory(heavySessions, heavySets);
-  if (!all.length) { el.innerHTML = ''; return; }
+  const only = !lsAll && liftExercises().includes(liftEx) ? liftEx : null;
+  const every = heavyHistory(heavySessions, heavySets);
+  const all = only ? every.filter(x => workSets(x.sets, only).length) : every;
+  if (!every.length) { el.innerHTML = ''; return; }
   const today = localDateKey(new Date());
-  el.innerHTML = `<div class="ls-head">Sessions</div><div class="ls-list">${all.slice(0, lsShown).map(x => liftSessionCard(x, today)).join('')}</div>`
+  const lbl = liftEx ? heavyLabel(liftEx) : '';
+  const mode = lbl ? `<div class="ls-mode"><button class="${only ? 'active' : ''}" onclick="setLsAll(false)">${h(lbl)}</button>`
+    + `<button class="${only ? '' : 'active'}" onclick="setLsAll(true)">All lifts</button></div>` : '';
+  el.innerHTML = `<div class="ls-head"><span>${only ? `${h(lbl)} sessions · ${all.length}` : 'Sessions'}</span>${mode}</div>`
+    + `<div class="ls-list">${all.slice(0, lsShown).map(x => liftSessionCard(x, today, only)).join('')}</div>`
     + (all.length > lsShown ? `<button class="ls-show" onclick="lsShown += ${LS_PAGE}; renderLiftSessions()">Show more · ${all.length - lsShown} older</button>` : '');
 }
 
 // From Today: Stats → Lift, with that session open at the top of the list
 function openLiftSession(id) {
   lsOpen.add(id);
+  // Filtered to a lift this session didn't do: switch to the first lift it did
+  const work = heavySets.filter(s => s.sessionId === id && s.kind !== 'warmup');
+  if (!lsAll && work.length && !work.some(s => s.exercise === liftEx)) { liftEx = work[0].exercise; lsShown = LS_PAGE; }
   statsFilter = 'lift';
   try { localStorage.setItem(STATS_FILTER_KEY, 'lift'); } catch (e) {}
   showView('Stats');
   document.querySelector(`#liftSessions [data-session="${id}"]`)?.scrollIntoView({ block: 'start' });
+}
+
+// From the lift chart: open that session's card in the list, showing enough pages to reach it
+function lsJump(id) {
+  if (!id) return;
+  const only = !lsAll ? liftEx : null;
+  const list = heavyHistory(heavySessions, heavySets).filter(x => !only || workSets(x.sets, only).length);
+  const i = list.findIndex(x => x.session.id === id);
+  if (i < 0) return;
+  if (i >= lsShown) lsShown = Math.ceil((i + 1) / LS_PAGE) * LS_PAGE;
+  lsOpen.add(id);
+  renderLiftSessions();
+  document.querySelector(`#liftSessions [data-session="${id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 // One row per set, in heavy_sets' columns
