@@ -5533,6 +5533,15 @@ const CALF_SET_KEYS = ['heelRaiseLeft', 'heelRaiseRight', 'bigToeLeft', 'bigToeR
   'seatedSingleLeft', 'weightShift', 'sitToStandLeft', 'sitToStandRight', 'toePushupLeft',
   'pogo', 'weightShiftHold', 'elevatedRaiseLeft'];
 const CALF_REST_SECS = 60;
+// Form changes that make earlier loads incomparable. Sets from `fromSet` (0-based) on `date` onward
+// are the new form; progress charts and block summaries ignore anything before. Logs stay untouched.
+const CALF_FORM_RESETS = {
+  seatedSingleLeft: { date: '2026-12-18', fromSet: 2, note: 'Strict form (other foot hovering, leaning forward) from' },
+};
+const calfStrictSets = (key, date, sets) => {
+  const r = CALF_FORM_RESETS[key];
+  return !r || date > r.date ? sets : date < r.date ? [] : sets.slice(r.fromSet);
+};
 const PRIOR_ACTIVITY_OPTIONS = ['Skated', 'Rode', 'Long walk', 'Nothing'];
 
 // Exercises for a day: per-side set counts, targets and the per-set level scale (ordered more → less help)
@@ -5545,7 +5554,7 @@ function calfPlan(dateStr) {
   if (block === 4) return [
     { id: 'pogo', title: 'Banded assisted double-leg pogos', sub: 'Jump as high as you can', kind: 'reps', rest: CALF_REST_LOADED,
       sides: [{ key: 'pogo', short: '', label: '', sets: 2, target: 20 }] },
-    { id: 'seatedSingle', title: 'Seated single-leg calf raise', sub: 'Off a step · kettlebell on knee', kind: 'repsWeight', rest: CALF_REST_LOADED,
+    { id: 'seatedSingle', title: 'Seated single-leg calf raise', sub: 'Other foot hovering · lean forward over the knee', kind: 'repsWeight', rest: CALF_REST_LOADED,
       sides: [side('seatedSingleLeft', 'L', 3, 12)] },
     { id: 'weightShiftHold', title: 'Double-leg calf raise, weight-shift holds', sub: 'Most weight on the left, heels high', kind: 'seconds', rest: CALF_REST_HOLD,
       sides: [{ key: 'weightShiftHold', short: '', label: '', sets: 6, target: 10 }] },
@@ -6325,7 +6334,7 @@ function calfMetric(ex) {
 // [{date, v}] for a line metric, oldest first, up to `end`
 function calfSeries(m, end) {
   return calfLogs.filter(l => l.date <= end).map(l => {
-    const sets = m.keys.flatMap(k => l[k] || []);
+    const sets = m.keys.flatMap(k => calfStrictSets(k, l.date, l[k] || []));
     return sets.length ? { date: l.date, v: m.val(sets) } : null;
   }).filter(p => p && p.v != null).sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -6354,6 +6363,8 @@ function calfExSummary(ex, b, prevKeys) {
     const gain = first != null && last != null ? (last - first) * m.better : 0;
     const value = first == null ? '—' : first === last ? `${last} ${m.unit}`
       : `${first} <span class="${gain > 0 ? 'cp-up' : gain < 0 ? 'cp-down' : ''}">→ ${last} ${m.unit}</span>`;
+    const old = first == null && m.keys.some(k => CALF_FORM_RESETS[k]?.date > b.end);
+    if (old) return { ex, m, isNew, value: '<span class="cp-muted">old form</span>', text: 'old form, left out', first, last, gain };
     const text = first == null ? 'not logged' : first === last ? `${last} ${m.unit}` : `${first} → ${last} ${m.unit}`;
     return { ex, m, isNew, value, text, first, last, gain };
   }
@@ -6397,8 +6408,11 @@ function calfExCardHtml(sum, b) {
     head = `<b>${sum.last ?? '—'}</b><span>${h(m.unit)} ${h(m.lbl)}</span>`;
     const dv = sum.first != null ? Math.round((sum.last - sum.first) * 10) / 10 : 0;
     delta = dv ? `<div class="focus-delta ${sum.gain > 0 ? 'up' : 'down'}">${dv > 0 ? '+' : ''}${dv} ${m.unit} this block</div>` : '';
-    body = pts.length > 1 ? calfSparkSvg(pts, b, m.better) : '<div class="cp-muted cp-small">Needs two days logged for a chart</div>';
+    body = pts.length > 1 ? calfSparkSvg(pts, b, m.better)
+      : `<div class="cp-muted cp-small">${pts.length ? 'Needs two days logged for a chart' : 'No sets in the current form'}</div>`;
     if (from && pts[0].date < b.start) body += `<div class="cp-foot">Carried over from earlier blocks</div>`;
+    const reset = m.keys.map(k => CALF_FORM_RESETS[k]).find(Boolean);
+    if (reset) body += `<div class="cp-foot">${h(reset.note)} ${fmtDate(reset.date)}; earlier sets left out</div>`;
   } else {
     head = `<b>${h(calfDose(ex).replace(/(\d)s\b/g, '$1 sec'))}</b>`; // display font is all caps, so '10s' would read '10S'
     delta = sum.days ? `<div class="focus-delta${sum.hits === sum.days ? ' up' : ''}">${sum.hits} of ${sum.days} days</div>` : '';
