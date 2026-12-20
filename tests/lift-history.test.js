@@ -46,7 +46,21 @@ const shot = async (page, name) => { if (process.env.SHOTS) await page.screensho
   // ── Tap it: Stats → Lift with today's session open at the top ──
   await page.click('.today-heavy-sum');
   check('opens Stats on Lift', await page.isVisible('#liftSessions') && await page.evaluate(() => statsFilter === 'lift'));
-  const cards = await page.$$eval('#liftSessions .ls-card', els => els.map(e => ({ id: e.dataset.session, open: e.open, text: e.innerText.replace(/\s+/g, ' ') })));
+  const readCards = () => page.$$eval('#liftSessions .ls-card', els => els.map(e => ({ id: e.dataset.session, open: e.open, text: e.innerText.replace(/\s+/g, ' ') })));
+
+  // ── The list follows the selected lift: today's first lift (box squat), its sessions only ──
+  const one = await readCards();
+  check('filtered to box squat: "Box squat sessions · 2", today open, then the session 5 days ago',
+    /Box squat sessions · 2/i.test(await text(page, '.ls-head')) && one.length === 2 && one[0].id === T && one[0].open && one[1].id === A, JSON.stringify(one.map(c => c.id)));
+  check('a closed card shows just box squat; the session\'s other lifts are under "Also this session"',
+    /Box squat 48 kg × 5, 5, 8/.test(one[1].text) && !/Bench 40/.test(await page.$eval(`[data-session="${A}"] summary`, e => e.innerText))
+    && /Also this session/i.test(one[0].text) && /Bench 41 kg × 5, 5, 7/.test(one[0].text), one[1].text);
+  await shot(page, 'h2-one-lift');
+
+  // ── All lifts: every session ──
+  await page.click('.ls-mode button:has-text("All lifts")');
+  check('All lifts is remembered', await page.evaluate(() => localStorage.getItem(LS_ALL_KEY) === '1' && lsAll));
+  const cards = await readCards();
   check('10 sessions shown, newest first, today open', cards.length === 10 && cards[0].id === T && cards[0].open && cards[1].id === B && !cards[1].open, JSON.stringify(cards.map(c => c.id)));
   check('today: "Today · Squat day · 52 min", box height, warm-ups and squat prep when open', /^Today Squat day · 52 min/.test(cards[0].text) && /50 kg × 5, 5, 9 · 64 cm box/.test(cards[0].text)
     && /Squat prep .*× 5/.test(cards[0].text) && /Box squat Warm-up 24 kg × 5/.test(cards[0].text), cards[0].text);
