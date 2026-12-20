@@ -209,4 +209,43 @@ check('chin-up: 8 on Purple + Orange beats 5 (old no-band 10 ignored; easier ban
 check('chin-up: first time on a harder band and equal reps are not PRs; first band session sets none',
   !cp.d2 && !cp.c1 && !cp.a1 && !cp.b1 && !cp.b2, JSON.stringify(cp));
 
+// ── Comeback after a break (spec/SPEC-away.md) ──
+const tAt = (ex, asOf) => P.nextTarget(ex, P.heavyHistory(sessions, sets), P.HEAVY_PROGRAM, asOf);
+reset();
+session('2026-12-21', [['bench', five(36, 7)], ['box-squat', boxAt(62, five(34, 8))], ['inverted-row', [{ h: 60, f: 40, r: 7 }, { h: 60, f: 40, r: 6 }]]]);
+session('2026-12-23', [['seated-press', five(14, 6)], ['deadlift', [{ w: 46, r: 7 }]], ['chin-up', [{ band: 'Purple', r: 7 }, { band: 'Purple + Red', r: 6 }]]]);
+check('14 days off: no change', tAt('bench', '2027-01-06').weightKg === 37 && !tAt('bench', '2027-01-06').ret);
+const b15 = tAt('bench', '2027-01-07');
+check('15 days off: bench at 90% of the next 37 kg, rounded down to an even kg → 32, back to 37',
+  b15.weightKg === 32 && b15.ret?.first && b15.ret.backTo === 37 && b15.ret.pct === 0.9 && b15.ret.days === 15, JSON.stringify(b15.ret));
+check('21 days off (Wed 13 Jan): press 15 → 12, deadlift 48 → 42, box squat 35 → 30 at the same box',
+  tAt('seated-press', '2027-01-13').weightKg === 12 && tAt('deadlift', '2027-01-13').weightKg === 42
+  && tAt('box-squat', '2027-01-13').weightKg === 30 && tAt('box-squat', '2027-01-13').boxHeightCm === 62);
+check('28 days off is still 90%; 29 days is 80% (bench 37 → 28)',
+  tAt('bench', '2027-01-20').weightKg === 32 && tAt('bench', '2027-01-21').weightKg === 28 && tAt('bench', '2027-01-21').ret.pct === 0.8);
+const ch = tAt('chin-up', '2027-01-13'), ch2 = tAt('chin-up', '2027-01-25'), rw = tAt('inverted-row', '2027-01-13');
+check('chin-ups: each band one step more assist (Purple → Purple + Red, Purple + Red → Purple + Orange); two steps after 28 days',
+  ch.bands.join('|') === 'Purple + Red|Purple + Orange' && ch2.bands.join('|') === 'Purple + Orange|Purple + Orange + Red', JSON.stringify([ch.bands, ch2.bands]));
+check('ring rows: heels one step (5 cm) further back, same height', rw.ringFeetCm === 45 && rw.ringHeightCm === 60 && rw.ret?.steps === 1);
+check('without asOf, no break is seen yet', P.nextTarget('bench', P.heavyHistory(sessions, sets)).weightKg === 37);
+check('rotation is unchanged by a break', P.nextSession(sessions, sets, P.HEAVY_PROGRAM, '2027-01-13').lifts.map(l => l.exercise).join(',') === 'bench,box-squat,inverted-row');
+
+// First session back done: bench builds back with double increments, capped at 37
+session('2027-01-13', [['bench', five(32, 8)], ['box-squat', boxAt(62, five(30, 9))], ['inverted-row', [{ h: 60, f: 45, r: 8 }, { h: 60, f: 45, r: 8 }]]]);
+const bb = tAt('bench', '2027-01-15');
+check('building: bench 32 → 34 (+2, double the 1 kg), back to 37', bb.weightKg === 34 && bb.ret?.building && bb.ret.backTo === 37, JSON.stringify([bb.weightKg, bb.ret]));
+check('a lift not done since the break still gets its first-session-back weight (deadlift 42, press 12)',
+  tAt('deadlift', '2027-01-15').weightKg === 42 && tAt('seated-press', '2027-01-15').weightKg === 12 && tAt('deadlift', '2027-01-15').ret.first);
+check('ring rows after the return session: normal progression from there (45 → 40)', tAt('inverted-row', '2027-01-15').ringFeetCm === 40 && !tAt('inverted-row', '2027-01-15').ret);
+session('2027-01-15', [['seated-press', five(12, 8)], ['deadlift', [{ w: 42, r: 8 }]], ['chin-up', [{ band: 'Purple + Red', r: 7 }, { band: 'Purple + Orange', r: 7 }]]]);
+session('2027-01-18', [['bench', five(34, 8)], ['box-squat', boxAt(62, five(32, 8))], ['inverted-row', [{ h: 60, f: 40, r: 7 }, { h: 60, f: 40, r: 7 }]]]);
+check('building: bench 34 → 36, deadlift 42 → 46 (+4), box squat 32 → 34',
+  tAt('bench', '2027-01-20').weightKg === 36 && tAt('deadlift', '2027-01-20').weightKg === 46 && tAt('box-squat', '2027-01-20').weightKg === 34);
+session('2027-01-20', [['bench', five(36, 7)]]);
+check('the step is capped at the pre-break weight: bench 36 → 37', tAt('bench', '2027-01-22').weightKg === 37 && tAt('bench', '2027-01-22').ret?.building);
+session('2027-01-22', [['bench', five(37, 6)]]);
+check('back at the pre-break weight: normal GreySkull again (37 → 38, no comeback)', tAt('bench', '2027-01-25').weightKg === 38 && !tAt('bench', '2027-01-25').ret);
+session('2027-01-25', [['box-squat', boxAt(62, [{ w: 34, r: 5 }, { w: 34, r: 4 }, { w: 34, r: 4 }])]]);
+check('a failed set during the build-up resets as normal and ends it (box squat 34 → 30)', tAt('box-squat', '2027-01-27').weightKg === 30 && !tAt('box-squat', '2027-01-27').ret);
+
 done();

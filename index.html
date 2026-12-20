@@ -493,6 +493,22 @@
   .today-heavy-sum .l { display: grid; grid-template-columns: 92px 1fr; gap: 8px; }
   .today-heavy-sum .l > span:first-child { color: var(--muted); }
   .today-heavy-sum .more { font-size: 11px; color: var(--muted); text-align: right; }
+  .today-away { display: grid; gap: 4px; margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--blue); border-radius: 14px; background: var(--surface); }
+  .today-away b { font-family: var(--font-display); font-size: 22px; letter-spacing: 1.5px; font-weight: 400; color: var(--blue); }
+  .today-away span { font-size: 13px; color: var(--muted); }
+  .today-soon { font-size: 13px; color: var(--blue); margin: -4px 2px 12px; }
+  .row-sub .comeback { display: block; color: var(--accent); }
+  .away-list { display: flex; flex-direction: column; gap: 6px; }
+  .away-list button { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+  .away-list button.past { opacity: 0.55; }
+  .away-list button.editing { border-color: var(--blue); }
+  .away-list small { color: var(--muted); }
+  .away-empty { font-size: 13px; color: var(--muted); }
+  .away-dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .away-dates label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
+  .nav-menu .away-btn small { white-space: nowrap; }
+  .away-dates input { min-width: 0; width: 100%; box-sizing: border-box; padding: 10px 8px; font-size: 15px; }
+  .signin-actions button.danger { margin-right: auto; border-color: var(--accent2); color: var(--accent2); }
   .today-all-done { font-family: var(--font-display); font-size: 24px; letter-spacing: 1.5px; color: var(--green); text-align: center; padding: 4px 0 12px; }
 
   /* ─── PROGRESS VIEW ─── */
@@ -887,9 +903,34 @@
         <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
         <span>Refresh</span>
       </button>
+      <button class="refresh-btn away-btn" onclick="closeNavMenu(); openAway()" aria-label="Away dates">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg>
+        <span>Away dates</span><small id="awayMenuNote"></small>
+      </button>
     </div>
   </div>
 </div>
+
+<dialog class="signin" id="awayDialog">
+  <form onsubmit="saveAway(event)">
+    <div>
+      <div class="sheet-title">Away dates</div>
+      <div class="sheet-sub">Heavy and easy strength pause while away; heavy builds back up after. Calf doesn't change.</div>
+    </div>
+    <div class="away-list" id="awayList"></div>
+    <div class="away-dates">
+      <label>From<input type="date" id="awayFrom" required></label>
+      <label>To (last day away)<input type="date" id="awayTo" required></label>
+    </div>
+    <input type="text" id="awayNote" placeholder="Note (optional)" maxlength="60">
+    <div class="signin-error" id="awayError"></div>
+    <div class="signin-actions">
+      <button type="button" class="danger" id="awayDelete" onclick="deleteAway()" hidden>Delete</button>
+      <button type="button" onclick="closeAway()">Close</button>
+      <button type="submit" class="primary" id="awaySave">Add trip</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog class="signin" id="signinDialog">
   <form onsubmit="signIn(event)">
@@ -2141,6 +2182,12 @@ const HEAVY_PROGRAM = {
   // Stronger by Science). No fixed empty-bar set: the bar (8 kg) is only the floor. Repeats, or a step at the
   // working weight, are dropped.
   warmup: [[0.50, 5, 1], [0.80, 3, 1]],
+  // Coming back from a break (spec/SPEC-away.md): a gap of minDays+ between heavy sessions (or since the last one).
+  // Strength holds for about 2-3 weeks off (Bosquet et al. 2013), so up to 14 days changes nothing. The first session
+  // back is at pct of the weight that was next (rounded down to an even kg, as a reset), and bands / ring heels go
+  // `steps` easier. Then each success adds double the normal increment, capped at the pre-break weight, until it's
+  // reached; a reset ends the build-up. Only the latest break counts, and only for maxSessions sessions of a lift.
+  comeback: { minDays: 15, tiers: [{ overDays: 28, pct: 0.8, steps: 2 }, { overDays: 14, pct: 0.9, steps: 1 }], maxSessions: 6 },
   // Squat-day prep, kept separate and done before the squat's barbell warm-up
   squatPrep: [
     { exercise: 'squat-assisted-full-depth', label: 'Assisted full-depth squats', reps: 5, times: 1 },
@@ -2217,8 +2264,58 @@ function nextWeight(ex, o, P = HP) {
   return Math.max(P.barKg, Math.floor(o.weightKg * 0.9 / 2) * 2);
 }
 
-// Target for the next time this exercise is done. Fields left null need asking (no history).
-function nextTarget(ex, history, P = HP) {
+const dayGap = (a, b) => Math.round((new Date(a + 'T12:00:00') - new Date(b + 'T12:00:00')) / 86400000);
+
+// The latest break in the history (newest first): a gap of comeback.minDays+ between two sessions, or between the
+// newest session and `asOf` (the date of the session being planned). { days, tier, before, after } or null.
+function lastBreak(history, asOf, P = HP) {
+  const c = P.comeback;
+  if (!c || !history.length) return null;
+  const mk = (days, i) => ({ days, tier: c.tiers.find(t => days > t.overDays), before: history.slice(i), after: history.slice(0, i) });
+  if (asOf && history[0].session.date && dayGap(asOf, history[0].session.date) >= c.minDays) return mk(dayGap(asOf, history[0].session.date), 0);
+  for (let i = 0; i + 1 < history.length; i++) {
+    const d = dayGap(history[i].session.date, history[i + 1].session.date);
+    if (d >= c.minDays) return mk(d, i + 1);
+  }
+  return null;
+}
+
+// Target for the next time this exercise is done, including the comeback after a break. `asOf` is the date of
+// the session being planned (today); without it only breaks already in the history count.
+function nextTarget(ex, history, P = HP, asOf = null) {
+  const t = baseTarget(ex, history, P);
+  const brk = t.needsStart && !P.lifts[ex].incKg ? null : lastBreak(history, asOf, P);
+  if (!brk || !brk.tier) return t;
+  const lift = P.lifts[ex], tier = brk.tier;
+  const after = brk.after.filter(h => workSets(h.sets, ex).length); // this lift since the break, newest first
+  if (after.length >= P.comeback.maxSessions) return t;
+  const ret = { days: brk.days, pct: tier.pct, steps: tier.steps };
+  if (lift.incKg) {
+    const pre = baseTarget(ex, brk.before, P);
+    if (pre.weightKg == null) return t;
+    const backTo = pre.weightKg;
+    const set = (base, w, extra) => { const loadable = canLoad(w, P); return { ...base, weightKg: w, loadable, nearestKg: loadable ? w : nearestLoadable(w, P), ret: { ...ret, backTo, ...extra } }; };
+    if (!after.length) return set(pre, Math.max(P.barKg, Math.floor(backTo * tier.pct / 2) * 2), { first: true });
+    // Building back: every session since the break a success at the same box, still under the pre-break weight
+    let o = null;
+    for (const h of after.slice().reverse()) {
+      o = outcome(ex, h.sets);
+      if (!o || o.kind !== 'success' || o.weightKg >= backTo || lift.box && (o.boxHeightCm ?? lift.box.startCm) !== pre.boxHeightCm) return t;
+    }
+    if (t.lowered) return t;
+    return set(t, Math.min(backTo, o.weightKg + lift.incKg * (o.double ? 2 : 1) * 2), { building: true });
+  }
+  if (after.length) return t;
+  if (lift.progress === 'band') {
+    const easier = b => { if (b == null) return b; const i = b === 'None' ? P.bands.length : P.bands.indexOf(b); return i < 0 ? b : P.bands[Math.max(0, i - tier.steps)]; };
+    const bands = t.bands.map(easier);
+    return { ...t, band: bands[0], bands, ret };
+  }
+  return t.ringFeetCm == null ? t : { ...t, ringFeetCm: t.ringFeetCm + P.rowFeetStepCm * tier.steps, ret };
+}
+
+// Target for the next time this exercise is done, from the last session alone. Fields left null need asking (no history).
+function baseTarget(ex, history, P = HP) {
   const lift = P.lifts[ex];
   const last = history.find(h => workSets(h.sets, ex).length);
   const base = { exercise: ex, label: lift.label, family: lift.family, sets: lift.sets };
@@ -2274,13 +2371,13 @@ function nextRotation(history, P = HP) {
 }
 
 // The next session: upper lift, then squat or deadlift, then the pull lift that goes with the upper lift
-function nextSession(sessions, sets, P = HP) {
+function nextSession(sessions, sets, P = HP, asOf = null) {
   const history = heavyHistory(sessions, sets);
   const { upperFamily, lower } = nextRotation(history, P);
   const upperEx = P.upper.find(ex => P.lifts[ex].family === upperFamily);
   const lowerEx = lower === 'D' ? 'deadlift' : P.lowerCycle.find(ex => P.lifts[ex].family === 'squat');
   const pullEx = P.pullFor[upperFamily];
-  return { program: P.id, lifts: [upperEx, lowerEx, pullEx].map(ex => nextTarget(ex, history, P)) };
+  return { program: P.id, lifts: [upperEx, lowerEx, pullEx].map(ex => nextTarget(ex, history, P, asOf)) };
 }
 
 // Warm-up sets for a working weight, rounded to loadable weights; steps under the bar or repeating the last weight are dropped
@@ -2447,7 +2544,7 @@ function heavyCardInfo() {
   heavyAutoFinish();
   const active = activeHeavySession();
   const next = active ? { lifts: hsPlan().blocks.map(blk => ({ ...blk.target, weightKg: blk.weightKg ?? blk.target.weightKg, band: blk.band, ringHeightCm: blk.ringHeightCm, ringFeetCm: blk.ringFeetCm, boxHeightCm: blk.boxHeightCm })) }
-    : nextSession(heavySessions, heavySets);
+    : nextSession(heavySessions, heavySets, HP, localDateKey(new Date()));
   const last = heavyHistory(heavySessions.filter(r => r.id !== active?.id), heavySets)[0]?.session;
   const today = localDateKey(new Date());
   const doneToday = !active && heavySessions.some(r => r.date === today && r.finishedAt && (r.source === 'app' || heavySets.some(x => x.sessionId === r.id)));
@@ -2539,17 +2636,24 @@ function renderToday() {
 
   // Spec V3: stacked rings. Each row is a ring, the program's name and a plain count; no "what's next".
   const calf = calfToday(), easy = easyToday(), heavy = heavyCardInfo();
+  const away = awayOn(heavy.today), soon = !away && awaySoon(heavy.today);
+  // Comeback after a break (HEAVY_PROGRAM.comeback): a line under the heavy row until the lifts are back up
+  const ret = !away && !heavy.doneToday ? heavy.next.lifts.map(l => l.ret).find(r => r?.backTo) : null;
+  const comeback = ret ? `<span class="comeback">${ret.first ? `Back after ${ret.days} days off · weights at ${Math.round(ret.pct * 100)}%` : 'Building back up after the break'}</span>` : '';
   const row = (key, cls, ring, name, sub, open) => `<button class="today-row${cls ? ' ' + cls : ''}" data-program="${key}" onclick="${open}">
       ${ring}<span><span class="row-name">${name}</span><span class="row-sub">${sub}</span></span></button>`;
   const calfRow = row('calf', calf.off ? 'later' : calf.finished ? 'done' : '',
     calf.off ? todayRing(0, 0, '', 'OFF') : todayRing(calf.done, calf.plan.length, 'var(--accent)'),
     'CALF', calf.off ? 'Off day' : calf.finished ? 'All done' : `${calf.done} of ${calf.plan.length} exercises`, "openProgramPage('calf')");
-  const easyRow = row('easy', easy.finished ? 'done' : '', todayRing(easy.done, easy.target, 'var(--blue)'),
+  const easyRow = away && !easy.done ? row('easy', 'later', todayRing(0, 0, '', 'AWAY'), 'EASY', 'Paused while away', "openProgramPage('easy')")
+    : row('easy', easy.finished ? 'done' : '', todayRing(easy.done, easy.target, 'var(--blue)'),
     'EASY', easy.finished ? 'All done' : `${easy.done} of ${easy.target} sets`, "openProgramPage('easy')");
   let heavyRow;
-  if (heavy.notToday) {
+  if (away && !heavy.active && !heavy.doneToday) {
+    heavyRow = row('heavy', 'later', todayRing(0, 0, '', 'AWAY'), 'HEAVY', 'Paused while away', 'openHeavySession()');
+  } else if (heavy.notToday) {
     const next = heavy.nextDay ? fmtDow(heavy.nextDay).slice(0, 3) : '';
-    heavyRow = row('heavy', 'later', todayRing(0, 0, '', next.toUpperCase() || '–'), 'HEAVY', `Next lift day${next ? ': ' + next : ''}`, 'openHeavySession()');
+    heavyRow = row('heavy', 'later', todayRing(0, 0, '', next.toUpperCase() || '–'), 'HEAVY', `Next lift day${next ? ': ' + next : ''}${comeback}`, 'openHeavySession()');
   } else if (heavy.doneToday) {
     // What was lifted: each lift's work sets, newest finished session today; tap for the whole session on Stats
     const sess = heavyHistory(heavySessions.filter(r => r.date === heavy.today && r.finishedAt), heavySets)[0];
@@ -2561,12 +2665,14 @@ function renderToday() {
   } else {
     const tot = hsTotals(hsPlan()), d = tot.all - tot.left;
     heavyRow = row('heavy', heavy.active ? 'active' : '', todayRing(d, tot.all, 'var(--accent2)'), 'HEAVY',
-      `${d} of ${tot.all} sets${heavy.active ? ' · in progress' : ''}`, 'openHeavySession()');
+      `${d} of ${tot.all} sets${heavy.active ? ' · in progress' : ''}${comeback}`, 'openHeavySession()');
   }
-  const allDone = (calf.finished || calf.off) && easy.finished && (heavy.doneToday || heavy.notToday);
+  const allDone = (calf.finished || calf.off) && (easy.finished || away) && (heavy.doneToday || heavy.notToday || away);
   const date = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'short' });
   home.innerHTML = `<div class="today-date">${h(date)}</div>`
-    + (allDone ? `<div class="today-all-done">ALL DONE TODAY ✓</div>` : '')
+    + (away ? `<div class="today-away"><b>AWAY</b><span>Until ${h(fmtDay(away.to))} · heavy and easy strength are paused</span></div>` : '')
+    + (soon ? `<div class="today-soon">Away from ${h(fmtDay(soon.from))}</div>` : '')
+    + (allDone && !away ? `<div class="today-all-done">ALL DONE TODAY ✓</div>` : '')
     + `<div class="today-rows">${calfRow}${easyRow}${heavyRow}</div>`;
 }
 
@@ -2633,9 +2739,10 @@ function hsPlan() {
   const history = heavyHistory(sess, sets);
   const o = hsOverrides();
   const logged = active ? heavySets.filter(s => s.sessionId === active.id) : [];
-  const blocks = nextSession(sess, sets).lifts.map((t0, b) => {
+  const asOf = active?.date || localDateKey(new Date());
+  const blocks = nextSession(sess, sets, HP, asOf).lifts.map((t0, b) => {
     const ex = o.swaps[b] || t0.exercise;
-    const t = ex === t0.exercise ? t0 : nextTarget(ex, history);
+    const t = ex === t0.exercise ? t0 : nextTarget(ex, history, HP, asOf);
     const weightKg = o.weights[b] ?? (t.weightKg == null ? null : t.loadable === false ? t.nearestKg : t.weightKg);
     // Chin-ups: a band per work set. Overrides are { [pos]: band } (or one band for the whole lift, from older copies).
     const ob = o.bands[b];
@@ -3131,7 +3238,7 @@ function hsResult(blk) {
     const amrap = work.find(x => x.kind === 'amrap');
     const next = t.loadable === false ? t.nearestKg : t.weightKg;
     const line = t.lowered ? `e1RM goal hit! Next: box <b>${t.boxHeightCm} cm</b> at <b>${fmtKg(next)} kg</b>`
-      : o.kind === 'success' ? `Next ${lift.label.toLowerCase()}: <b>${fmtKg(next)} kg</b> (+${fmtKg(next - o.weightKg)})`
+      : o.kind === 'success' ? `Next ${lift.label.toLowerCase()}: <b>${fmtKg(next)} kg</b> (+${fmtKg(next - o.weightKg)})${t.ret?.building ? ` · back to ${fmtKg(t.ret.backTo)}` : ''}`
       : `Reset: <b>${fmtKg(next)} kg</b> next time`;
     return { kind: o.kind, line, amrap, double: o.doubleOffered ? o.double : null };
   }
@@ -3367,7 +3474,7 @@ function renderHeavySession() {
     </div>
     <div class="hs-pills">${pills}</div>
     <div class="hs-body">
-      <div class="hs-lift-head"><button class="hs-lift-name" onclick="hsMenuOpen({ type: 'info', b: ${blk.b} })" aria-label="${h(blk.label)} history">${h(blk.label)}${hsBarbell(blk) && blk.weightKg != null ? ` · ${fmtKg(blk.weightKg)} kg` : ''}${blk.boxHeightCm != null ? ` · ${blk.boxHeightCm} cm box` : ''}<i>History ›</i></button>
+      <div class="hs-lift-head"><button class="hs-lift-name" onclick="hsMenuOpen({ type: 'info', b: ${blk.b} })" aria-label="${h(blk.label)} history">${h(blk.label)}${hsBarbell(blk) && blk.weightKg != null ? ` · ${fmtKg(blk.weightKg)} kg` : ''}${blk.target.ret?.backTo && blk.weightKg < blk.target.ret.backTo ? ` · back to ${fmtKg(blk.target.ret.backTo)}` : ''}${blk.boxHeightCm != null ? ` · ${blk.boxHeightCm} cm box` : ''}<i>History ›</i></button>
         <button class="hs-more" onclick="hsMenuOpen({ type: 'lift', b: ${blk.b} })" aria-label="Change, swap or skip">⋯</button></div>
       <div class="hs-list">${rows}</div></div>
     <div class="hs-panel">${hsLastPR(plan)}<div class="hs-rest" id="hsRest" hidden></div>${hsPanelHtml(plan, cur, blk)}</div>${hsMenuHtml(plan)}`;
@@ -3620,6 +3727,7 @@ function toggleNavMenu() {
 }
 function openNavMenu() {
   document.getElementById('navMenu').hidden = false;
+  renderAwayMenuNote();
   document.getElementById('menuBtn').setAttribute('aria-expanded', 'true');
   setTimeout(() => document.addEventListener('click', navMenuOutside), 0);
 }
@@ -3905,7 +4013,9 @@ function targetSince(key, target) {
 // target reps, are neutral (they neither break nor count). Today counts only once hit.
 function targetStreak(key, target) {
   const today = localDateKey(new Date());
-  const since = targetSince(key, target);
+  // Spec away: the run starts again the day after a trip, so away days never count toward a bump
+  const back = awayEndedBefore(today);
+  const since = [targetSince(key, target), back ? addDaysKey(back, 1) : ''].sort().pop();
   const byDate = {};
   logs.forEach(l => { const e = l[key]; if (e?.sets != null && e?.reps != null && inTrack(key, e)) (byDate[l.date] ??= []).push(e); });
   const hit = d => byDate[d].reduce((n, e) => n + (e.reps >= target.repsPerSet ? (e.sets || 1) : 0), 0) >= target.sets;
@@ -6497,6 +6607,99 @@ function renderCalfChart() {
 // ─── DAY TAGS ─────────────────────────────────────────────────────────────────
 // Day tags (office, gym, ...) were removed from the app on 2026-12-03. Their checkins rows (habit 'day:<Tag>')
 // are kept and still sync, so the data stays queryable; nothing here writes or deletes them.
+
+// ─── AWAY ─────────────────────────────────────────────────────────────────────
+// Spec: spec/SPEC-away.md. Trips are checkins rows { habit: 'away', date: first day away, note: 'YYYY-MM-DD note' }
+// where the date in the note is the last day away. While away, heavy and easy strength aren't due; calf is untouched.
+// Heavy's comeback weights come from the gap in heavy sessions (HEAVY_PROGRAM.comeback), not from these dates.
+const AWAY_HABIT = 'away';
+let awayEditing = null; // trip id being changed in the Away dialog
+
+function awayTrips() {
+  return checkins.filter(c => c.habit === AWAY_HABIT && /^\d{4}-\d{2}-\d{2}/.test(c.note || '') && c.date)
+    .map(c => ({ id: c.id, from: c.date, to: c.note.slice(0, 10), note: c.note.slice(11).trim() }))
+    .filter(t => t.to >= t.from).sort((a, b) => a.from.localeCompare(b.from));
+}
+// Trips merged where they overlap or touch: [{ from, to }]
+function awaySpans() {
+  const out = [];
+  awayTrips().forEach(t => {
+    const last = out[out.length - 1];
+    if (last && t.from <= addDaysKey(last.to, 1)) { if (t.to > last.to) last.to = t.to; }
+    else out.push({ from: t.from, to: t.to });
+  });
+  return out;
+}
+const awayOn = ds => awaySpans().find(s => s.from <= ds && ds <= s.to) || null;
+// A trip starting within `days` after ds
+const awaySoon = (ds, days = 7) => awaySpans().find(s => s.from > ds && s.from <= addDaysKey(ds, days)) || null;
+// The last day of the latest trip that ended before ds, or ''
+const awayEndedBefore = ds => awaySpans().filter(s => s.to < ds).map(s => s.to).pop() || '';
+const fmtDay = ds => { const d = new Date(ds + 'T12:00:00'); return `${d.toLocaleDateString('en-AU', { weekday: 'short' })} ${fmtDate(ds)}`; }; // Sun 27 Dec
+
+function openAway() {
+  awayEdit(null);
+  document.getElementById('awayDialog').showModal();
+}
+function closeAway() { document.getElementById('awayDialog').close(); }
+
+function renderAwayList() {
+  const today = localDateKey(new Date());
+  const trips = awayTrips();
+  const order = [...trips.filter(t => t.to >= today), ...trips.filter(t => t.to < today).reverse()];
+  document.getElementById('awayList').innerHTML = order.length ? order.map(t => `<button type="button" class="${t.to < today ? 'past' : ''}${t.id === awayEditing ? ' editing' : ''}" onclick="awayEdit('${esc(t.id)}')">`
+    + `<span>${h(fmtDay(t.from))} – ${h(fmtDay(t.to))}</span><small>${h(t.note || `${dayGap(t.to, t.from) + 1} days`)}</small></button>`).join('')
+    : '<div class="away-empty">No trips yet.</div>';
+}
+// Fill the form with a trip to change it, or clear it to add one
+function awayEdit(id) {
+  const t = id && awayTrips().find(x => x.id === id);
+  awayEditing = t ? t.id : null;
+  document.getElementById('awayFrom').value = t?.from || '';
+  document.getElementById('awayTo').value = t?.to || '';
+  document.getElementById('awayNote').value = t?.note || '';
+  document.getElementById('awayError').textContent = '';
+  document.getElementById('awayDelete').hidden = !t;
+  document.getElementById('awaySave').textContent = t ? 'Save' : 'Add trip';
+  renderAwayList();
+}
+function saveAway(e) {
+  e.preventDefault();
+  const from = document.getElementById('awayFrom').value, to = document.getElementById('awayTo').value;
+  const note = document.getElementById('awayNote').value.trim();
+  if (!from || !to) return;
+  if (to < from) { document.getElementById('awayError').textContent = 'The last day is before the first.'; return; }
+  abortLoad();
+  const fields = { habit: AWAY_HABIT, date: from, note: `${to}${note ? ' ' + note : ''}` };
+  const cur = awayEditing && checkins.find(c => c.id === awayEditing);
+  if (cur) { Object.assign(cur, fields); markPending(cur); }
+  else { const c = { id: newId(), ...fields, timestamp: new Date().toISOString() }; markPending(c); checkins = [c, ...checkins]; }
+  saveTableCache('checkins');
+  pushPending();
+  awayEdit(null);
+  renderAwayChanged();
+}
+function deleteAway() {
+  if (!awayEditing || !confirm('Delete this trip?')) return;
+  abortLoad();
+  queueDelete('checkins', awayEditing);
+  checkins = checkins.filter(c => c.id !== awayEditing);
+  saveTableCache('checkins');
+  pushPending();
+  awayEdit(null);
+  renderAwayChanged();
+}
+function renderAwayChanged() {
+  renderAwayMenuNote();
+  renderToday();
+  if (typeof renderCards === 'function') renderCards();
+}
+function renderAwayMenuNote() {
+  const el = document.getElementById('awayMenuNote');
+  if (!el) return;
+  const today = localDateKey(new Date()), on = awayOn(today), next = awaySpans().find(s => s.from > today);
+  el.textContent = on ? `until ${fmtDay(on.to)}` : next ? fmtDay(next.from) : '';
+}
 
 // ─── EXPORT ───────────────────────────────────────────────────────────────────
 function csvField(v) {

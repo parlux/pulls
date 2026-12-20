@@ -1,6 +1,6 @@
 # Spec: away — V1
 
-Status: draft 2026-12-20, awaiting approval
+Status: approved 2026-12-20; built 2026-12-20 (away dates stored in `checkins`, not a new table)
 
 ## Objective
 
@@ -15,28 +15,27 @@ First use: away **Sun 27 Dec 2026 → Tue 12 Jan 2027**.
 - **No study gives a percentage to cut the load by on return.** The advice is to start a bit lighter and build back faster than normal progression ([NPR, with exercise physiologists](https://www.npr.org/sections/shots-health-news/2024/11/25/nx-s1-5197829/muscle-memory-weight-lifting-lost-strength)). The tiers below are that advice, with GreySkull's own 10% reset as the first step.
 - **No taper before leaving.** Tapers are for peaking before a competition. Before a break, the best thing is to train normally up to the day I leave.
 
-## Away dates (new data)
+## Away dates
 
-A new Supabase table, `away_periods`, synced like the others (`supabase/away.sql`, which needs running before merging):
+Stored as `checkins` rows, the same way the band setup and ring heel distance are, so **no new table or SQL**:
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | uuid pk | Made on the device |
-| `start_date` / `end_date` | date not null | Both days are away (`end_date >= start_date`) |
-| `note` | text not null default `''` | Optional, e.g. "Christmas" |
-| `timestamp`, `updated_at` | timestamptz | Same conventions as the other tables |
+| Field | Value |
+|---|---|
+| `habit` | `'away'` |
+| `date` | First day away |
+| `note` | Last day away, then an optional note: `2027-01-12 Christmas` |
 
-It's added to `SYNC_TABLES` with a cache, a field builder and deletes, like `checkins`.
+Both days are away. Trips that overlap or touch merge into one.
 
-**In the app:** the header menu gets **Away dates**. It opens a sheet listing trips (current and upcoming first, then past), with **Add trip**: from, to and an optional note. Tap a trip to change or delete it. Overlapping trips are allowed and merge into one when the app works out away days.
+**In the app:** the header menu gets **Away dates** (it shows the next or current trip). It opens a dialog listing trips (current and upcoming first, then past), with a form to add one: from, to (last day away) and an optional note. Tap a trip to change or delete it.
 
 ## What changes
 
 ### Today
 
-- **While away:** one card, "Away · back Tue 12 Jan", in place of Up next. Heavy and easy strength aren't due. Calf still shows as normal (see below). The program rows are collapsed under the card if I want to log something anyway.
+- **While away:** an **Away** card at the top, "Until Tue 12 Jan · heavy and easy strength are paused". The Easy and Heavy rows show a dashed **AWAY** ring and "Paused while away" (still tappable, to log anyway). Calf shows as normal (see below).
 - **In the week before a trip:** a small line under the header, "Away from Sun 27 Dec".
-- **First heavy session back:** the Heavy card says "Back after 19 days off: weights at 90%, building back up".
+- **First heavy session back:** the Heavy row says "Back after 21 days off · weights at 90%", then "Building back up after the break" until every lift is back.
 
 ### Heavy
 
@@ -54,7 +53,7 @@ All of this is worked out from history, as now (`nextTarget` gets today's date s
 
 The A/B rotation carries on in session order, as now.
 
-The session's lift summary shows the target during the build-up, e.g. "Box squat 32 kg · back to 36".
+In the session, the lift header shows the target during the build-up, e.g. "Bench · 32 kg · back to 37", and the line after the last set says "Next bench: 34 kg (+2) · back to 37".
 
 ### Easy strength
 
@@ -72,9 +71,8 @@ Away Sun 27 Dec – Tue 12 Jan. Heavy is due again on Wed 13 Jan. With the last 
 ## Testing
 
 - `tests/program.test.js`: each gap tier (14 / 15 / 28 / 29 days); the build-up doubles and caps at the pre-break weight; a failed session in the build-up resets as normal; bands and ring heels step back; the rotation is unchanged.
-- `tests/today.test.js`: the Away card while away, heavy and easy not due, calf unchanged; the line before a trip; the return note on the Heavy card.
-- `tests/sync.test.js`: `away_periods` rows push, survive a reload and delete; push bodies for the other tables are unchanged.
-- Easy strength: the bump count starts from the day after a trip.
+- `tests/away.test.js`: adding (and refusing a last day before the first), changing and deleting a trip, and what's pushed; Today before, during and after a trip; the comeback line and the session header; the easy-strength bump count starting from the day after a trip.
+- Tests with old heavy fixtures (`heavy-card`, `session`, `chin-bands`) switch the comeback off, since they run on today's date.
 
 ## Out of scope
 
@@ -85,4 +83,4 @@ Away Sun 27 Dec – Tue 12 Jan. Heavy is due again on Wed 13 Jan. With the last 
 
 ## Shipping
 
-Needs `supabase/away.sql` run first, and counts as a major change, so: spec approval → build on the working branch → screenshots and the SQL to you → merge once you've run it.
+No SQL. It's a major change, so screenshots go to me before merging.

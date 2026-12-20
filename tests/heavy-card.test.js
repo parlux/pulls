@@ -1,7 +1,9 @@
 // The next heavy session's plan, as Today and the session screen use it. Made-up numbers.
 const { openApp, check, done, heavyFirst, heavyPlan, ROOT } = require('./harness');
 // These box squat fixtures (40 kg × 9 and up) date from the 65 kg box goal: keep it so they test what they were written for
-const HTML = require('fs').readFileSync(require('path').join(ROOT, 'index.html'), 'utf8').replace(/goalE1rmKg: \d+/, 'goalE1rmKg: 65');
+const HTML = require('fs').readFileSync(require('path').join(ROOT, 'index.html'), 'utf8').replace(/goalE1rmKg: \d+/, 'goalE1rmKg: 65')
+  // Fixtures are from November and the tests run on today's date: no comeback after a break (tests/away.test.js covers it)
+  .replace('comeback: {', 'comeback: null, _comeback: {');
 const sess = (id, date, note) => ({ id, date, started_at: date + 'T07:00:00+11:00', finished_at: date + 'T07:40:00+11:00', day: null, program: 'hevy', note, source: 'hevy', timestamp: date + 'T07:00:00+11:00' });
 let p = 0;
 const set = (sid, date, exercise, kind, w, r) => ({ id: `00000000-0000-4000-8000-${String(++p).padStart(12, '0')}`, session_id: sid, date, exercise, lift: '', position: p, kind,

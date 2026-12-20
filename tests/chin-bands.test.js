@@ -1,6 +1,8 @@
 // Chin-ups: a set past 8 gets its own lighter band next time; a band changed on one set leaves a differently planned set alone. Made-up numbers.
 const tapLog = async (page, n = 1) => { for (let i = 0; i < n; i++) await page.click('#hsLogBtn'); };
-const { openApp, check, done, heavyFirst, heavyPlan } = require('./harness');
+const { openApp, check, done, heavyFirst, heavyPlan, ROOT } = require('./harness');
+// Fixtures are old and the tests run on today's date: no comeback after a break (tests/away.test.js covers it)
+const HTML = require('fs').readFileSync(require('path').join(ROOT, 'index.html'), 'utf8').replace('comeback: {', 'comeback: null, _comeback: {');
 const sess = (id, date) => ({ id, date, started_at: date + 'T07:00:00+11:00', finished_at: date + 'T07:40:00+11:00', day: null, program: 'hevy', note: '', source: 'hevy', timestamp: date + 'T07:00:00+11:00' });
 let p = 0;
 const set = (sid, date, exercise, kind, w, r) => ({ id: `00000000-0000-4000-8000-${String(++p).padStart(12, '0')}`, session_id: sid, date, exercise, lift: '', position: p, kind,
@@ -21,7 +23,7 @@ const shot = async (page, name) => { if (process.env.SHOTS) await page.waitForSe
 const text = (page, sel) => page.$eval(sel, el => el.innerText.replace(/\s+/g, ' ')).catch(() => '');
 const logged = page => page.evaluate(() => { const s = activeHeavySession(); return s ? heavySets.filter(x => x.sessionId === s.id).sort((a, b) => a.position - b.position) : []; });
 (async () => {
-  const app = await openApp({ tables: tables() });
+  const app = await openApp({ html: HTML, tables: tables() });
   const { page } = app;
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await heavyFirst(page);
