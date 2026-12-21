@@ -1138,8 +1138,11 @@ const CALF_BLOCK4_START = '2026-12-03';
 // Short rest between the 10 s weight-shift holds
 const CALF_REST_HOLD = 30;
 
+// Block 5 (physio program from 2026-12-21): banded warm-up, then tandem and single-leg pogos join the Block 4 work
+const CALF_BLOCK5_START = '2026-12-21';
+
 function calfBlock(dateStr) {
-  return dateStr >= CALF_BLOCK4_START ? 4 : dateStr >= CALF_BLOCK3_START ? 3 : dateStr >= CALF_BLOCK2_START ? 2 : 1;
+  return dateStr >= CALF_BLOCK5_START ? 5 : dateStr >= CALF_BLOCK4_START ? 4 : dateStr >= CALF_BLOCK3_START ? 3 : dateStr >= CALF_BLOCK2_START ? 2 : 1;
 }
 
 function usesPull(dateStr) {
@@ -1960,6 +1963,10 @@ function normalizeCalfRecord(r) {
     priorActivity: r.prior_activity || '',
     soreness: r.soreness || '',
     pogo:             setsIn(r.pogo),
+    plantarflexLeft:  setsIn(r.plantarflex_left),
+    eversionLeft:     setsIn(r.eversion_left),
+    tandemPogo:       setsIn(r.tandem_pogo),
+    singlePogoLeft:   setsIn(r.single_pogo_left),
     weightShiftHold:  setsIn(r.weight_shift_hold),
     elevatedRaiseLeft: setsIn(r.elevated_raise_left),
     seatedSingleLeft: setsIn(r.seated_single_left),
@@ -1990,6 +1997,10 @@ function buildCalfFields(entry) {
     prior_activity: entry.priorActivity || '',
     soreness: entry.soreness || '',
     pogo:                setsOrNull(entry.pogo),
+    plantarflex_left:    setsOrNull(entry.plantarflexLeft),
+    eversion_left:       setsOrNull(entry.eversionLeft),
+    tandem_pogo:         setsOrNull(entry.tandemPogo),
+    single_pogo_left:    setsOrNull(entry.singlePogoLeft),
     weight_shift_hold:   setsOrNull(entry.weightShiftHold),
     elevated_raise_left: setsOrNull(entry.elevatedRaiseLeft),
     seated_single_left: setsOrNull(entry.seatedSingleLeft),
@@ -5641,7 +5652,8 @@ function exportLiftCSV() {
 const CALF_SET_KEYS = ['heelRaiseLeft', 'heelRaiseRight', 'bigToeLeft', 'bigToeRight', 'seatedCalfRaise',
   'isoHoldLeft', 'isoHoldRight', 'bentKneeLeft', 'bentKneeRight',
   'seatedSingleLeft', 'weightShift', 'sitToStandLeft', 'sitToStandRight', 'toePushupLeft',
-  'pogo', 'weightShiftHold', 'elevatedRaiseLeft'];
+  'pogo', 'weightShiftHold', 'elevatedRaiseLeft',
+  'plantarflexLeft', 'eversionLeft', 'tandemPogo', 'singlePogoLeft'];
 const CALF_REST_SECS = 60;
 // Form changes that make earlier loads incomparable. Sets from `fromSet` (0-based) on `date` onward
 // are the new form; progress charts and block summaries ignore anything before. Logs stay untouched.
@@ -5661,6 +5673,26 @@ function calfPlan(dateStr) {
   const scale = (prop, label, levels) => ({ prop, label, levels });
   const assist = scale('assist', 'Right-leg assist', ASSIST_LEVELS);
 
+  if (block === 5) return [
+    { id: 'plantarflex', title: 'Banded ankle plantarflexion', sub: 'Warm-up · slow and controlled the whole way', kind: 'reps', rest: CALF_REST_HOLD,
+      sides: [side('plantarflexLeft', 'L', 3, 15)] },
+    { id: 'eversion', title: 'Banded ankle eversion', sub: 'Warm-up · slow and controlled the whole way', kind: 'reps', rest: CALF_REST_HOLD,
+      sides: [side('eversionLeft', 'L', 3, 15)] },
+    { id: 'tandemPogo', title: 'Banded assisted tandem pogos', sub: 'Jump as high as you can · 50% weight through each foot', kind: 'reps', rest: CALF_REST_LOADED,
+      sides: [{ key: 'tandemPogo', short: '', label: '', sets: 2, target: 20 }] },
+    { id: 'singlePogo', title: 'Banded assisted single-leg pogos', sub: 'As much height off the ground as possible', kind: 'reps', rest: CALF_REST_LOADED,
+      sides: [side('singlePogoLeft', 'L', 2, 20)] },
+    { id: 'seatedSingle', title: 'Seated single-leg calf raise', sub: 'Off a step · kettlebell on knee · other foot hovering', kind: 'repsWeight', rest: CALF_REST_LOADED,
+      sides: [side('seatedSingleLeft', 'L', 3, 12)] },
+    { id: 'weightShiftHold', title: 'Double-leg calf raise, weight-shift holds', sub: 'Most weight on the left, heels as high as possible', kind: 'seconds', rest: CALF_REST_HOLD,
+      sides: [{ key: 'weightShiftHold', short: '', label: '', sets: 6, target: 15 }] },
+    { id: 'elevatedRaise', title: 'Front-leg elevated calf raise', sub: 'Right foot on bench, some weight in it · pole for support', kind: 'reps', rest: CALF_REST_LOADED,
+      sides: [side('elevatedRaiseLeft', 'L', 3, 8)] },
+    { id: 'sitToStand', title: 'Single-leg sit to stand', sub: 'Each side', kind: 'reps', height: true, rest: CALF_REST_LOADED,
+      sides: [side('sitToStandLeft', 'L', 3, 8), side('sitToStandRight', 'R', 3, 8)] },
+    { id: 'toePushup', title: 'Big toe push-ups', sub: 'Left foot', kind: 'reps', rest: CALF_REST_SECS,
+      sides: [side('toePushupLeft', 'L', 3, 12)] },
+  ];
   if (block === 4) return [
     { id: 'pogo', title: 'Banded assisted double-leg pogos', sub: 'Jump as high as you can', kind: 'reps', rest: CALF_REST_LOADED,
       sides: [{ key: 'pogo', short: '', label: '', sets: 2, target: 20 }] },
@@ -6386,7 +6418,7 @@ let calfOpenBlock = null; // block whose exercise cards are expanded
 function calfBlocks() {
   const today = localDateKey(new Date());
   const first = calfLogs.map(l => l.date).sort()[0];
-  const starts = [[1, first && first < CALF_BLOCK2_START ? first : null], [2, CALF_BLOCK2_START], [3, CALF_BLOCK3_START], [4, CALF_BLOCK4_START]]
+  const starts = [[1, first && first < CALF_BLOCK2_START ? first : null], [2, CALF_BLOCK2_START], [3, CALF_BLOCK3_START], [4, CALF_BLOCK4_START], [5, CALF_BLOCK5_START]]
     .filter(([, s]) => s && s <= today);
   return starts.map(([n, start], i) => {
     const next = starts[i + 1];
@@ -6782,6 +6814,10 @@ function exportCalfCSV() {
     pushRows(l, l.pogo,              'Banded assisted pogos', '',     'reps', null, null);
     pushRows(l, l.weightShiftHold,   'Weight-shift hold',     '',     null, 'seconds', null);
     pushRows(l, l.elevatedRaiseLeft, 'Front-leg elevated calf raise', 'Left', 'reps', null, null);
+    pushRows(l, l.plantarflexLeft,   'Banded ankle plantarflexion', 'Left', 'reps', null, null);
+    pushRows(l, l.eversionLeft,      'Banded ankle eversion',       'Left', 'reps', null, null);
+    pushRows(l, l.tandemPogo,        'Banded assisted tandem pogos', '',    'reps', null, null);
+    pushRows(l, l.singlePogoLeft,    'Banded assisted single-leg pogos', 'Left', 'reps', null, null);
   });
 
   const csv = rows.map(row => row.map(csvField).join(',')).join('\r\n');

@@ -15,6 +15,24 @@ A timeline of physio blocks, newest first, built from `calfPlan()`, so a new blo
 - **Exercise charts** expands one card per exercise: a sparkline across its whole history up to the block's end, with later block starts marked, or the day-by-day target strip.
 - **Share for physio** opens the share sheet (or copies to the clipboard) with a plain-text summary of the block.
 
+## Program — Block 5 (from Mon 2026-12-21)
+
+New physio program, done **every day** (no A/B split). Warm-up first, then the main set. Pogos and warm-ups are new; the rest carries on from Block 4 (weight-shift holds go to 15 s).
+
+| Exercise | Dose | Logged |
+|---|---|---|
+| Warm-up: banded ankle plantarflexions (slow and controlled the whole way) | 3 × 15 | Left only — reps per set |
+| Warm-up: banded ankle eversions (slow and controlled the whole way) | 3 × 15 | Left only — reps per set |
+| Banded assisted tandem pogos (jump as high as you can, 50% weight through both feet) | 2 × 20 | Both feet together — reps per set |
+| Banded assisted single-leg pogos (as much height as possible) | 2 × 20 | Left only — reps per set |
+| Seated single-leg calf raise off a step (kettlebell on knee) | 3 × 12 | Left only — reps + weight per set |
+| Standing double-leg calf raise, weight-shift holds (as much weight on the left as possible, heels as high as possible) | 6 × 15 s | Both legs together — seconds per hold (hold timer) |
+| Front-leg elevated calf raise (right foot on a bench taking some weight, left leg on the floor behind, pole for support) | 3 × 8 | Left only — reps per set |
+| Single-leg sit to stand | 3 × 8 each side | Left and Right — reps + seat height (cm) per set |
+| Big toe push-ups | 3 × 12 | Left only — reps per set |
+
+New columns: `supabase/calf_block5.sql`.
+
 ## Program — Block 4 (from Thu 2026-12-03)
 
 New physio program, done **every day** (no A/B split). The day tag shows "Daily".

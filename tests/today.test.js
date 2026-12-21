@@ -35,11 +35,13 @@ const norm = b => (b || '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
   .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)/g, 'TS')
   .replace(/,"pushup_feet":null/g, '') // added after the redesign (ring_feet.sql)
   .replace(/,"chinup_mix":null/g, '') // added after the redesign (chinup_mix.sql)
-  .replace(/,"stepup_height":null,"stepup_weight":null/g, ''); // added after the redesign (stepup_height.sql)
+  .replace(/,"stepup_height":null,"stepup_weight":null/g, '') // added after the redesign (stepup_height.sql)
+  .replace(/,"plantarflex_left":null,"eversion_left":null,"tandem_pogo":null,"single_pogo_left":null/g, ''); // added after the redesign (calf_block5.sql)
 
 // Log one easy-strength set and one calf set through the UI, and return what was pushed
 async function logThroughUi(html, isNew) {
-  const app = await openApp({ html });
+  // A Block 4 day, so both versions log the same first calf exercise
+  const app = await openApp({ html, now: '2026-12-20T08:00:00+11:00' });
   const { page } = app;
   await page.waitForSelector('#loadingOverlay', { state: 'detached' }).catch(() => {});
   if (isNew) await page.click('.today-row[data-program=easy], .today-row[data-program=easy]');
